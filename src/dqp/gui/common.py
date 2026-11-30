@@ -100,7 +100,10 @@ def preview(an: Analysis, rows: int = 12) -> dict:
 def skey(s: Suggestion) -> str:
     """A key that stays the same when other choices change the suggestion's details."""
     if s.section == "cleaning":
-        return f"cleaning:{s.table}:{next(iter(s.config))}"
+        kind = next(iter(s.config))
+        if kind == "parse_numbers":              # one step per decimal mark on a table
+            return f"cleaning:{s.table}:parse_numbers:{s.config[kind]['decimal']}"
+        return f"cleaning:{s.table}:{kind}"
     if s.section == "text_columns":
         return f"text:{s.table}"
     if s.section == "generic":
@@ -112,7 +115,7 @@ def keep_choices() -> None:
     """Streamlit forgets a widget's value when the widget is not drawn (another step
     is shown). Writing the values back once per run keeps them."""
     for k in list(ss.keys()):
-        if k.startswith(("use:", "reason:")) or k in ("desc", "ai", "fmt", "rej", "anyway"):
+        if k.startswith(("use:", "reason:", "choice:")) or k in ("desc", "ai", "fmt", "rej", "anyway"):
             ss[k] = ss[k]
 
 
@@ -144,8 +147,14 @@ def accepted(an: Analysis) -> tuple[list[Suggestion], list[str]]:
         if s.needs_reason:
             reason = ss.get(f"reason:{skey(s)}", "").strip()
             if len(reason) < 3:
-                missing.append(f"{s.table}: {step_label(s)}")
+                missing.append(f"a reason for {s.table}: {step_label(s)}")
             next(iter(s.config.values()))["reason"] = reason
+        if s.needs_choice:
+            mark = ss.get(f"choice:{skey(s)}")
+            if mark not in (".", ","):
+                missing.append(f"the decimal mark for {s.table}: {step_label(s)}")
+            else:
+                s.config["parse_numbers"]["decimal"] = mark
         out.append(s)
     out += [Suggestion("cleaning", c["table"], c["step"]) for c in ss.get("custom_steps", [])]
     out += [Suggestion("rules", r["table"], r["rule"]) for r in ss.get("custom_rules", [])]
@@ -163,7 +172,8 @@ def step_label(s: Suggestion) -> str:
             "snake_case": lambda: "tidy the column names",
             "trim_whitespace": lambda: "remove spaces around values",
             "drop_rows": lambda: "set aside rows that are not data",
-            "drop_duplicates": lambda: "set aside exact duplicate rows"}.get(kind, lambda: kind)()
+            "drop_duplicates": lambda: "set aside exact duplicate rows",
+            "parse_numbers": lambda: f"read {', '.join(v['columns'])} as numbers"}.get(kind, lambda: kind)()
 
 
 def style() -> None:

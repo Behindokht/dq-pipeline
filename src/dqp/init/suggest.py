@@ -28,6 +28,7 @@ class Suggestion:
     config: object
     note: str = ""
     needs_reason: bool = False   # a person has to write the reason (cleaning steps that remove rows)
+    needs_choice: str = ""       # a question the data cannot answer, e.g. which mark is the decimal mark
 
     @property
     def id(self) -> str:
@@ -121,6 +122,7 @@ def profile_source(source: dict, dataset: str, notes: list[str] | None = None) -
         profiles = {ld.table: profile_table(con, ld.table, ProfileSettings()) for ld in loads if ld.table}
         for t, prof in profiles.items():
             _footer_facts(con, t, prof)
+            _number_facts(con, t, prof)
     finally:
         con.close()
     if notes is not None:
@@ -145,6 +147,25 @@ def _footer_facts(con, table: str, prof: dict) -> None:
     prof["footer"] = {"column": col, "rows": rows, "nulls": dict(zip(cols, counts, strict=True)),
                       "nonconforming": {c: sum(e["row"] in rows for e in p.get("nonconforming_examples", []))
                                         for c, p in prof["columns_profile"].items()}}
+
+
+def _number_facts(con, table: str, prof: dict, sample: int = 5000) -> None:
+    """Text columns (or number columns with unreadable values) that hold numbers written for
+    people: € 1.234,50, 12%, (1200). The finding goes into the column's profile for suggest()."""
+    from dqp.cleaning.numbers import detect
+
+    skip = prof.get("footer", {}).get("rows", [])
+    not_footer = f"AND rowid + 1 NOT IN ({', '.join(map(str, skip))})" if skip else ""
+    for c, p in prof["columns_profile"].items():
+        if _id_like(c) or not (p["inferred_type"] in ("text", "mixed")
+                               or (p["inferred_type"] == "numeric" and p["nonconforming"])):
+            continue
+        vals = [r[0] for r in con.execute(
+            f"SELECT DISTINCT trim({ident(c)}) FROM {ident(table)} WHERE trim({ident(c)}) <> '' {not_footer} "
+            f"LIMIT {sample}").fetchall()]
+        found = detect(vals)
+        if found:
+            p["number_format"] = found
 
 
 def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[list[Suggestion], dict]:
@@ -193,6 +214,7 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if prof["duplicate_rows"]:
             out.append(Suggestion("cleaning", short, {"drop_duplicates": {"reason": ""}},
                                   f"{prof['duplicate_rows']} exact duplicate row(s)", needs_reason=True))
+        out += _number_suggestions(short, cols, names)
         final_names[t] = names
 
     for prof in profiles.values():
@@ -228,6 +250,31 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if full:
             out.append(Suggestion("rules", short, {"not_null": full}, f"{', '.join(full)}: never empty"))
     return out, final_names
+
+
+def _number_suggestions(short: str, cols: dict, names: dict) -> list[Suggestion]:
+    """One parse_numbers step per decimal mark; columns whose mark the values do not show
+    get a step of their own with the question."""
+    found = {c: p["number_format"] for c, p in cols.items() if p.get("number_format")}
+    out = []
+    for mark in (".", ",", None):
+        group = [c for c, f in found.items() if f["decimal"] == mark]
+        if not group:
+            continue
+        ex = found[group[0]]["examples"][0]
+        what = [w for w, k in (("currency signs", "currency"), ("%", "percent"), ("(brackets) for minus", "brackets"))
+                if any(found[c][k] for c in group)]
+        note = (f"numbers written as text, e.g. {ex!r} in {names[group[0]]}"
+                + (f" ({', '.join(what)})" if what else "") + "; read as numbers, unreadable values are counted"
+                + ("; 12% is read as 12" if any(found[c]["percent"] for c in group) else ""))
+        question = ""
+        if mark is None:
+            question = (f"In {', '.join(names[c] for c in group)}, is {ex!r} one point two three four ('.' is the "
+                        f"decimal mark) or one thousand two hundred thirty-four (',' is)? The values do not say.")
+        out.append(Suggestion("cleaning", short,
+                              {"parse_numbers": {"columns": [names[c] for c in group], "decimal": mark or "?"}},
+                              note, needs_choice=question))
+    return out
 
 
 def _footer_column(prof: dict) -> str | None:

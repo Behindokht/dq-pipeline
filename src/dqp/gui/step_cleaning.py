@@ -6,6 +6,7 @@ from html import escape as e
 
 import streamlit as st
 
+from dqp.cleaning.numbers import parse_number
 from dqp.gui.common import accepted, checkbox, current_suggestions, final_columns, nav, skey, ss, step_label
 from dqp.init import Analysis
 from dqp.sql import ident_if_needed as sql_name
@@ -38,6 +39,13 @@ def step_cleaning(an: Analysis) -> None:
             ss.setdefault(f"reason:{k}", "")
             st.text_input("Why? (required; goes into the cleaning log)", key=f"reason:{k}",
                           placeholder="e.g. the till adds an export note under the data")
+        if s.needs_choice and ss.get(f"use:{k}", True):
+            ex = s.note.split("e.g. ", 1)[-1].split(" in ", 1)[0].strip("'")
+            as_number = {m: parse_number(ex, m) for m in (",", ".")}
+            st.radio(f"The values do not say which mark is the decimal mark. Is {ex} …", [",", "."], index=None,
+                     key=f"choice:{k}", horizontal=True,
+                     format_func=lambda m, as_number=as_number: f"{as_number[m]:,.10g}".replace(",", " ")
+                     + ("  (the , is the decimal mark)" if m == "," else "  (the . is the decimal mark)"))
         if "drop_rows" in s.config:
             st.code(f"where {s.config['drop_rows']['where']}", language="sql")
 
@@ -69,4 +77,4 @@ def step_cleaning(an: Analysis) -> None:
             st.rerun()
 
     _, missing = accepted(an)
-    nav(not missing, why="Write a reason for: " + "; ".join(missing))
+    nav(not missing, why="Still needed: " + "; ".join(missing))

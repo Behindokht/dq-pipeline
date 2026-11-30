@@ -9,6 +9,7 @@ import shutil
 import urllib.request
 from pathlib import Path
 
+import duckdb
 import pytest
 
 pytest.importorskip("streamlit")
@@ -327,3 +328,26 @@ def test_missing_value_markers_are_shown_and_can_be_changed():
     an = at.session_state.an
     assert "na_values" not in an.source
     assert an.profiles["raw_sales"]["columns_profile"]["amount"]["inferred_type"] != "numeric"
+
+
+def test_an_ambiguous_decimal_mark_is_asked_before_going_on():
+    amb = "day,amount\n" + "".join(f"2026-01-{d:02d},€ {d}.{d:03d}\n" for d in range(1, 9))
+    at = start()
+    at.file_uploader(key="upload").set_value(("amb.csv", amb.encode(), "text/csv")).run()
+    at.button(key="analyse").click().run()
+    at.button(key="next1").click().run()
+    key = "choice:cleaning:amb:parse_numbers:?"
+    assert at.radio(key=key).value is None
+    assert at.button(key="next2").disabled                              # not guessed: asked
+    at.radio(key=key).set_value(",").run()
+    assert not at.button(key="next2").disabled
+    for k in ("next2", "next3", "run"):
+        at.button(key=k).click().run()
+    log = at.session_state.result
+    assert log["status"] == "success", log.get("error")
+    con = duckdb.connect(log["db_path"], read_only=True)
+    try:
+        first = con.execute("SELECT amount FROM stg_amb ORDER BY _row LIMIT 1").fetchall()[0][0]
+    finally:
+        con.close()
+    assert first == 1001.0                                               # € 1.001 with ',' as decimal mark

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -23,7 +24,18 @@ def launch(port: int | None = None, open_browser: bool = True) -> int:
         cmd += ["--server.port", str(port)]
     for k, v in THEME.items():
         cmd += [f"--{k}", v]
+    proc = subprocess.Popen(cmd)
+    # Ctrl+C reaches both processes; a plain "stop" (SIGTERM, a closed service, a task
+    # manager) reaches only this one. Pass it on, so no Streamlit server is left running.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
-        return subprocess.call(cmd)
+        return proc.wait()
     except KeyboardInterrupt:
         return 0
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()

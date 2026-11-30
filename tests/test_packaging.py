@@ -49,3 +49,34 @@ def test_the_gui_files_are_package_data():
     assert (resources.files("dqp") / "report" / "style.css").is_file()
     for pattern in ("report/*.css", "gui/*.css", "gui/examples/*.csv"):
         assert f'"{pattern}"' in PYPROJECT
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="SIGTERM is a POSIX signal")
+def test_stopping_dqp_gui_stops_its_server(tmp_path):
+    """A plain stop (SIGTERM) of `dqp gui` must not leave the Streamlit server running."""
+    import signal
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    pytest.importorskip("streamlit")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-m", "dqp.cli", "gui", "--port", str(port), "--no-browser"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=tmp_path)
+
+    def serving() -> bool:
+        with socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", port)) == 0
+    deadline = time.time() + 60
+    while not serving() and time.time() < deadline:
+        time.sleep(0.5)
+    assert serving()
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(timeout=20)
+    deadline = time.time() + 15
+    while serving() and time.time() < deadline:
+        time.sleep(0.5)
+    assert not serving()

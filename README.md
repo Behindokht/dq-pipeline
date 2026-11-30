@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-289 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+330 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -411,7 +411,8 @@ cleaning:                                          # per table; every step needs
   fx:
     - snake_case: true
     - drop_rows: {where: "date IS NULL", reason: "footer lines"}   # rows go to rejected_fx
-    # also: rename, trim_whitespace, drop_duplicates, replace, drop_columns, fill_forward
+    # also: rename, trim_whitespace, drop_duplicates, replace, drop_columns, fill_forward,
+    #       parse_numbers: {columns: [amount], decimal: ","}   (€ 1.234,50, 12%, (1200) -> numbers)
 marts:
   - name: fx_monthly
     sql: "SELECT date_trunc('month', date) AS month, avg(rate) AS rate FROM stg_fx GROUP BY 1"
@@ -478,6 +479,13 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Formatted numbers:** `€ 1.234,50`, `$1,234.50`, `12%`, `(1200)`, `1 234,5` are read by the
+  `parse_numbers` cleaning step, which `dqp init` proposes for columns that hold them. It is a step you
+  switch on, never automatic. The decimal mark is part of the step; when the values cannot tell
+  (`1.234` only), init and the GUI ask instead of guessing. `12%` is read as 12, not 0.12. Thousands
+  separators must be in groups of three, so phone numbers are not read as numbers. A value that is
+  still not a number becomes empty and is counted and shown in the cleaning log. The reader is plain
+  Python called per value: about 3 extra seconds for 500,000 values.
 - **Missing-value markers:** `N/A`, `-`, `NULL`, `?` and the like are read as empty only when the
   source's `na_values` lists them. `dqp init` proposes the ones it finds in number or date columns, and
   the unambiguous ones (`N/A`, `#N/A`, `NULL`) anywhere; the GUI shows them on the layout step to change.

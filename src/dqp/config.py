@@ -310,8 +310,23 @@ class FillForward(_Strict):
     reason: Reason
 
 
+class ParseNumbers(_Strict):
+    columns: list[str] = Field(min_length=1)
+    decimal: str = Field(description="The decimal mark in these values: '.' or ','.")
+    reason: str = "numbers written with currency signs, thousands separators, % or brackets"
+
+    @field_validator("decimal")
+    @classmethod
+    def _mark(cls, v: str) -> str:
+        if v not in (".", ","):
+            raise ValueError(f"decimal must be '.' or ',', not {v!r}: say which mark separates the decimals in "
+                             f"these values. With '.', 1.234 is one point two three four; with ',', it is "
+                             f"one thousand two hundred thirty-four")
+        return v
+
+
 STEP_KINDS = ("rename", "snake_case", "trim_whitespace", "drop_rows", "drop_duplicates",
-              "replace", "drop_columns", "fill_forward")
+              "replace", "drop_columns", "fill_forward", "parse_numbers")
 
 
 class CleaningStep(_Strict):
@@ -325,6 +340,7 @@ class CleaningStep(_Strict):
       replace:         {column, values, reason}   e.g. {"n.a.": null}
       drop_columns:    {columns, reason}
       fill_forward:    {column, order_by, limit, reason}  adds <column>_filled flag
+      parse_numbers:   {columns, decimal}         € 1.234,50  12%  (1200) -> numbers
     """
     rename: dict[str, str] | None = None
     snake_case: Literal[True] | None = None
@@ -334,6 +350,7 @@ class CleaningStep(_Strict):
     replace: Replace | None = None
     drop_columns: DropColumns | None = None
     fill_forward: FillForward | None = None
+    parse_numbers: ParseNumbers | None = None
 
     @model_validator(mode="after")
     def _exactly_one_kind(self):

@@ -89,6 +89,12 @@ def _step_lines(s: Suggestion) -> list[str]:
             if k == "reason" and not x:
                 x = "TODO: why these rows are not data (footer notes?)" if kind == "drop_rows" \
                     else "TODO: why a repeated row is a mistake here"
+            if k == "decimal" and x == "?":
+                lines.append("        decimal: '?'                 # TODO: '.' or ','? " + s.needs_choice)
+                continue
+            if k == "decimal":
+                lines.append(f"        decimal: '{x}'")
+                continue
             lines.append(f"        {k}: {_inline(x)}")
         return lines
     return [f"    - {kind}: {_inline(v)}".ljust(39) + f"# {s.note}"]

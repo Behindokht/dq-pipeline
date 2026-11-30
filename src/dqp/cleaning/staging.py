@@ -31,7 +31,7 @@ import unicodedata
 import duckdb
 
 from dqp.config import CleaningStep
-from dqp.sql import ident
+from dqp.sql import ident, text
 
 ROW = "_row"
 
@@ -281,7 +281,51 @@ def _apply(con, stg, rej, raw_table, step: CleaningStep, i: int, lineage: dict, 
                               + (f" (at most {f.limit} in a row)" if f.limit else "") + f"; marked in {flag}",
                       examples=examples)
 
+    if kind == "parse_numbers":
+        pn = step.parse_numbers
+        _require(con, stg, pn.columns)
+        _number_function(con)
+        types, read, unreadable, examples, notes = _columns(con, stg), 0, 0, [], []
+        for c in pn.columns:
+            # text still in staging: read it there (earlier steps count); a column typing already
+            # made numeric lost its formatted values, so read those from the raw table
+            raw_c = lineage.get(c)
+            if types[c] != "VARCHAR" and raw_c is None:
+                raise CleaningError(f"{c} is not text and has no source column to read the written values from")
+            src = f"s.{ident(c)}" if types[c] == "VARCHAR" else f"r.{ident(raw_c)}"
+            con.execute(f"""CREATE OR REPLACE TABLE {ident(stg)} AS
+                SELECT s.* REPLACE (__dqp_number({src}::VARCHAR, {text(pn.decimal)}) AS {ident(c)})
+                FROM {ident(stg)} s JOIN {ident(raw_table)} r ON r.rowid + 1 = s.{ROW} ORDER BY s.{ROW}""")
+            n_read, n_bad = con.execute(f"""SELECT COUNT(s.{ident(c)}),
+                COUNT(*) FILTER (WHERE s.{ident(c)} IS NULL AND trim(r.{ident(raw_c)}) <> '')
+                FROM {ident(stg)} s JOIN {ident(raw_table)} r ON r.rowid + 1 = s.{ROW}""").fetchall()[0]
+            read, unreadable = read + n_read, unreadable + n_bad
+            examples += [{ROW: r_, "column": c, "written": v, "number": x} for r_, v, x in con.execute(
+                f"""SELECT s.{ROW}, r.{ident(raw_c)}, s.{ident(c)} FROM {ident(stg)} s
+                    JOIN {ident(raw_table)} r ON r.rowid + 1 = s.{ROW}
+                    WHERE s.{ident(c)} IS NOT NULL AND trim(r.{ident(raw_c)}) <> CAST(s.{ident(c)} AS VARCHAR)
+                    ORDER BY s.{ROW} LIMIT {max_examples}""").fetchall()]
+            if con.execute(f"SELECT COUNT(*) FROM {ident(raw_table)} WHERE strpos({ident(raw_c)}, '%') > 0"
+                           ).fetchall()[0][0]:
+                notes.append(f"{c}: % removed, 12% is read as 12, not 0.12")
+        return _entry(stg, i, kind, pn.reason, values_changed=read, columns=pn.columns,
+                      details=f"{read} value(s) read as numbers, decimal mark {pn.decimal!r}"
+                              + (f"; {unreadable} could not be read and are empty (see type_cast)" if unreadable else "")
+                              + ("; " + "; ".join(notes) if notes else ""),
+                      examples=examples[:max_examples])
+
     raise CleaningError(f"unknown cleaning step {kind!r}")   # unreachable: config validation prevents it
+
+
+def _number_function(con) -> None:
+    """parse_number as a DuckDB function: the same reader dqp init used to propose the step."""
+    from dqp.cleaning.numbers import parse_number
+    try:
+        con.create_function("__dqp_number", parse_number, ["VARCHAR", "VARCHAR"], "DOUBLE",
+                            null_handling="special", side_effects=False)
+    except duckdb.Error as exc:            # already there on this connection
+        if "already" not in str(exc):
+            raise
 
 
 def _cast_losses(con, stg, raw_table, lineage, set_to_null, max_examples) -> dict:
