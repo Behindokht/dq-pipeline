@@ -36,6 +36,8 @@ def _render(an: Analysis) -> str:
         "",
         "# header_rows count from 0, so header_rows: 3 is the 4th row as Excel shows it."
         if an.source["type"] != "csv" else "# Detected from the first lines of the file.",
+        *(["# na_values: cells holding exactly one of these are read as empty, in every column of the file."]
+          if an.source.get("na_values") else []),
         yaml.safe_dump({"sources": [an.source]}, sort_keys=False, allow_unicode=True).rstrip(),
         "",
     ]

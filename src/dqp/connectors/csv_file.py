@@ -12,7 +12,7 @@ import duckdb
 
 from dqp.config import CsvSource
 from dqp.connectors.base import LoadResult, describe_table, ensure_file, file_sha256
-from dqp.sql import ident
+from dqp.sql import ident, text
 
 
 class CsvLoadError(ValueError):
@@ -46,15 +46,18 @@ def load_csv(source: CsvSource, con: duckdb.DuckDBPyConnection) -> list[LoadResu
         )
         """
     args = [str(path), source.delimiter, source.header, source.encoding, source.skip_rows]
+    markers = ""
+    if source.na_values:      # the configured markers, and the empty cell that is always missing
+        markers = ", nullstr = [" + ", ".join(text(v) for v in ["", *source.na_values]) + "]"
     try:
         try:
-            con.execute(sql.format(table=ident(table), extra=""), args)
+            con.execute(sql.format(table=ident(table), extra=markers), args)
         except duckdb.Error as exc:
             if "parallel" not in str(exc) or "quoted new lines" not in str(exc):
                 raise
             # a cell with a line break inside quotes: the parallel reader cannot pad short
             # lines then; the single-thread reader can, a little slower
-            con.execute(sql.format(table=ident(table), extra=", parallel = false"), args)
+            con.execute(sql.format(table=ident(table), extra=markers + ", parallel = false"), args)
             notes = [*notes, "cells with a line break inside quotes: read with the single-thread reader"]
     except duckdb.Error as exc:
         raise CsvLoadError(_explain(str(exc), path, source)) from None

@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-282 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+289 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -478,6 +478,11 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Missing-value markers:** `N/A`, `-`, `NULL`, `?` and the like are read as empty only when the
+  source's `na_values` lists them. `dqp init` proposes the ones it finds in number or date columns, and
+  the unambiguous ones (`N/A`, `#N/A`, `NULL`) anywhere; the GUI shows them on the layout step to change.
+  The setting applies to the whole file, so a `-` in a text column becomes empty too; init says when that
+  happens. A marker with spaces around it (` N/A `) is not matched.
 - **Settings format:** every settings file says which format it uses (`config_version: 1`). A file
   from a newer dqp gets one sentence saying to update, rather than an error about an option this
   version does not know. A file without the line (written before versions existed) is read as

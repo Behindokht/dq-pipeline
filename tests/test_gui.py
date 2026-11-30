@@ -312,3 +312,18 @@ def test_saved_settings_from_a_newer_dqp_get_one_sentence():
     assert not at.exception
     msg = at.error[0].value
     assert "settings format 2" in msg and "newer dqp" in msg and "some_future_option" not in msg
+
+
+def test_missing_value_markers_are_shown_and_can_be_changed():
+    from test_missing_markers import SALES
+    at = start()
+    at.file_uploader(key="upload").set_value(("sales.csv", SALES.encode(), "text/csv")).run()
+    at.button(key="analyse").click().run()
+    an = at.session_state.an
+    assert at.text_input(key="na_values").value == "#N/A, -, ?, N/A, NULL"
+    assert an.profiles["raw_sales"]["columns_profile"]["amount"]["inferred_type"] == "numeric"
+    at.text_input(key="na_values").set_value("").run()                     # a person says: these are data
+    at.button(key="reread").click().run()
+    an = at.session_state.an
+    assert "na_values" not in an.source
+    assert an.profiles["raw_sales"]["columns_profile"]["amount"]["inferred_type"] != "numeric"

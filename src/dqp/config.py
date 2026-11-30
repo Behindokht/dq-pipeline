@@ -71,6 +71,10 @@ class CsvSource(_Strict):
     header: bool = True
     encoding: Literal["utf-8", "utf-16", "latin-1"] = "utf-8"
     skip_rows: int = Field(0, ge=0)
+    na_values: list[str] = Field(
+        default_factory=list,
+        description="Cell values that mean 'missing', e.g. ['N/A', '-']. They become empty in every column "
+                    "of this file; an empty cell is always missing.")
 
 
 HeaderRows = int | list[int]

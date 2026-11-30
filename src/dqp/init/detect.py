@@ -14,7 +14,8 @@ from dqp.profiling.profiler import DATE_FORMATS
 SCAN_ROWS = 60
 
 
-PLACEHOLDERS = ("…", "..", "...", "-", "--", "n/a", "N/A", "NA", "#N/A", "null", "NULL", "?")
+PLACEHOLDERS = ("…", "..", "...", "-", "--", "n/a", "N/A", "NA", "#N/A", "null", "NULL", "?", "None", "NaN", "nan")
+CLEAR_NA = {"n/a", "N/A", "#N/A", "null", "NULL", "NaN", "nan"}     # mean "missing" in any column
 
 
 BUILTIN_NA = {"…", "..", "n/a", "N/A", "#N/A"}
@@ -105,7 +106,34 @@ def detect_csv(path: Path) -> dict:
     settings = {"delimiter": delim, "header": header, "encoding": enc}
     if skip:
         settings["skip_rows"] = skip
+    rows = [_split(ln, delim) for ln in lines[skip + (1 if header else 0):] if ln.strip()]
+    names = first if header else [f"column {i + 1}" for i in range(len(first))]
+    markers, also = csv_markers(names, rows)
+    if markers:
+        settings["na_values"] = markers
+        settings["_notes"] = [f"missing-value marker(s) {markers}: read as empty"] + [
+            f"column {c!r} is text and holds {m!r}, which will also become empty there" for c, m in also]
     return settings
+
+
+def csv_markers(names: list[str], rows: list[list[str]]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Markers that stand for a missing value: any of PLACEHOLDERS in a column whose other
+    values are numbers or dates (there one marker turns the column into text), and the
+    unambiguous ones (N/A, NULL ...) in any column. Also: text columns where a chosen marker
+    occurs, because na_values applies to the whole file and those cells become empty too."""
+    found, text_hits = set(), []
+    columns = []
+    for j, name in enumerate(names):
+        vals = [r[j].strip() for r in rows if j < len(r)]
+        hits = {v for v in vals if v in PLACEHOLDERS}
+        rest = [_kind(v) for v in vals if v and v not in PLACEHOLDERS]
+        typed = bool(rest) and sum(k in ("num", "date") for k in rest) >= 0.8 * len(rest)
+        found |= hits if typed else hits & CLEAR_NA
+        columns.append((name, hits, typed))
+    for name, hits, typed in columns:
+        if not typed:
+            text_hits += [(name, m) for m in sorted(hits & found - CLEAR_NA)]
+    return sorted(found), text_hits
 
 
 def _count_outside_quotes(line: str, d: str) -> int:

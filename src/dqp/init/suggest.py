@@ -89,9 +89,11 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
 
     if ftype == "csv":
         settings = detect_csv(p)
+        csv_notes = settings.pop("_notes", [])
         source = {"name": src_name, "type": "csv", "path": str(path), **settings}
         notes.append(f"delimiter {settings['delimiter']!r}, encoding {settings['encoding']}, "
                      f"header {'yes' if settings['header'] else 'no'}")
+        notes += csv_notes
     else:
         specs, sheet_notes = detect_excel(p)
         notes += sheet_notes

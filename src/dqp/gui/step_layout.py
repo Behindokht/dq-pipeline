@@ -41,6 +41,12 @@ def step_layout(an: Analysis) -> None:
                 if use:
                     sheets.append({"sheet": sh["sheet"], "header_rows": parse_rows(txt)})
             new = {**src, "sheets": sheets}
+        na = st.text_input("Values that mean “missing”, separated by commas", key="na_values",
+                           value=", ".join(src.get("na_values", [])),
+                           help="Cells holding exactly one of these are read as empty, in every column of the file."
+                                + (" n/a, N/A, #N/A, … and .. always are, in Excel files." if src["type"] != "csv" else ""))
+        markers = [m.strip() for m in na.split(",") if m.strip()]
+        new = {k: v for k, v in new.items() if k != "na_values"} | ({"na_values": markers} if markers else {})
         if st.button("Read again with these settings", key="reread"):
             if new.get("sheets") == []:
                 st.error("Keep at least one sheet.")
