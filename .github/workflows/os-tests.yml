@@ -1,0 +1,38 @@
+# The test suite on Windows and macOS. Most analysts work on Windows.
+# A workflow of its own: GitHub sometimes keeps a macOS job waiting for a machine for a long
+# time, and that must not hold back the pipeline (tests on Linux, the runs, the site).
+# For the same reason a newer push replaces an older run here: only the latest code matters.
+
+name: os-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: os-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    name: tests (${{ matrix.os }}, 3.12)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: pytest -q

@@ -3,7 +3,7 @@
 [![pipeline](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
 [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fbehindokht.github.io%2Fdq-pipeline%2Fbadges%2Fcoverage-badge.json)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
 ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
-![Linux, Windows, macOS](https://img.shields.io/badge/tested%20on-Linux%20%7C%20Windows%20%7C%20macOS-blue)
+[![Windows, macOS](https://github.com/Behindokht/dq-pipeline/actions/workflows/os-tests.yml/badge.svg)](https://github.com/Behindokht/dq-pipeline/actions/workflows/os-tests.yml)
 [![ruff](https://img.shields.io/badge/lint-ruff-261230)](https://docs.astral.sh/ruff/)
 
 **Live reports:** https://behindokht.github.io/dq-pipeline/

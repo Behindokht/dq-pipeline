@@ -1,13 +1,15 @@
 # Runs on every push and pull request, every Monday, and on demand:
 #   1. lint       ruff (rules in pyproject.toml)
 #      tests      the full pytest suite on Linux, Python 3.10 and 3.12; coverage minimum on 3.12
-#      tests-os   the same on Windows and macOS (3.12); reported, not waited for by the site
 #      package    installs the package the way the README says, in a clean environment outside
 #                 the repository, and checks that the CLI and the GUI start
 #   2. run        the pipeline on the public datasets (--strict: a FAIL stops the build);
 #                 Online Retail II is downloaded from UCI (checksum-verified, then cached),
 #                 then builds the site from the run's own output files
 #   3. deploy     publishes the site to GitHub Pages (main branch only)
+#
+# Windows and macOS: see os-tests.yml (own workflow, so a long wait for a macOS machine
+# never holds back this one).
 #
 # Optional: add ANTHROPIC_API_KEY (or OPENAI_API_KEY) as a repository secret to have the
 # summary written by an LLM; without it the built-in template writes it. Either way the
@@ -74,26 +76,6 @@ jobs:
           name: coverage-badge
           path: coverage-badge.json
           retention-days: 7
-
-  # Most analysts work on Windows. Reported on every push, but the site does not wait for
-  # these: a long queue for a macOS machine must not hold back the deployment.
-  tests-os:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    name: tests (${{ matrix.os }}, 3.12)
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
-      - run: pytest -q
 
   package:
     runs-on: ubuntu-latest
