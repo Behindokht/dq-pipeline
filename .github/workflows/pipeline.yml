@@ -30,7 +30,9 @@ permissions:
 
 concurrency:
   group: pipeline-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request's older run is cancelled by a newer one. On main every run finishes:
+  # the weekly scheduled run once cancelled a push's macOS job that was still waiting for a machine.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
