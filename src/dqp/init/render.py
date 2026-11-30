@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from dqp.config import DatasetConfig
+from dqp.config import CONFIG_VERSION, DatasetConfig
 from dqp.init.detect import InitError
 from dqp.init.suggest import Analysis, Suggestion, analyse
 
@@ -30,6 +30,7 @@ def _render(an: Analysis) -> str:
         "# Lines starting with '#' are suggestions: uncomment the ones you agree with.",
         "# Cleaning steps need a reason in your own words: it goes into the cleaning log.",
         "",
+        f"config_version: {CONFIG_VERSION}     # the settings format; lets a newer dqp say if it changed",
         yaml.safe_dump({"dataset": an.dataset, "description": f"TODO: what {filename} contains and where it comes from"},
                        sort_keys=False, allow_unicode=True).rstrip(),
         "",

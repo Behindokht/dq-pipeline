@@ -73,7 +73,13 @@ def _sentence(exc: BaseException) -> str:
             return (f"Cleaning step {step} ({kind.replace('_', ' ')}) on table {table!r} could not be "
                     f"applied: {sql_problem(rest)}. Check that step's condition or column names.")
         return f"A cleaning step could not be applied: {first}"
+    if name == "ConfigVersionError":
+        return first if first.endswith(".") else first + "."
     if name == "ValidationError" and hasattr(exc, "errors"):
+        versions = [e for e in exc.errors() if "config_version" in str(e.get("msg", "")) or
+                    "settings format" in str(e.get("msg", ""))]
+        if versions:                      # the version check, raised inside pydantic: just its sentence
+            return re.sub(r"^Value error, ", "", str(versions[0]["msg"])).rstrip(".") + "."
         lines = [f"{'.'.join(str(p) for p in e.get('loc', ())) or 'settings'}: {e.get('msg')}"
                  for e in exc.errors()[:5]]
         return "The settings do not fit together: " + "; ".join(lines) + "."

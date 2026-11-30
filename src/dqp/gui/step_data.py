@@ -10,7 +10,7 @@ import yaml
 from pydantic import ValidationError
 
 from dqp import pipeline  # pipeline.run, looked up at call time (tests replace it)
-from dqp.config import DatasetConfig, slugify
+from dqp.config import ConfigVersionError, DatasetConfig, check_config_version, slugify
 from dqp.gui.common import EXAMPLE, reset, show_error, ss, work_dir
 from dqp.init import Analysis, analyse
 
@@ -69,7 +69,11 @@ def saved_settings() -> None:
         return
     try:
         cfg = yaml.safe_load(f.getvalue().decode("utf-8"))
+        check_config_version(cfg, f"The settings file {f.name}")
         DatasetConfig.model_validate({**cfg, "output_dir": "x"})
+    except ConfigVersionError as exc:
+        st.error(str(exc) + ".")
+        return
     except (yaml.YAMLError, ValidationError, AttributeError, TypeError) as exc:
         st.error(f"This is not a settings file dqp can use: {exc}")
         return

@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-270 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+282 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -389,6 +389,7 @@ CI also fails when test coverage drops below 90% (`pytest --cov`; it is about 92
 ## Adding a dataset
 
 ```yaml
+config_version: 1          # the settings format; dqp init and the GUI write it
 dataset: thesis_assets
 sources:
   - name: thesis
@@ -477,6 +478,10 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Settings format:** every settings file says which format it uses (`config_version: 1`). A file
+  from a newer dqp gets one sentence saying to update, rather than an error about an option this
+  version does not know. A file without the line (written before versions existed) is read as
+  version 1, and the run says so.
 - **Sources:** CSV, Excel and Google Sheets. Private Google Sheets are not supported on purpose:
   they would need a Google login (OAuth or a service account) stored somewhere.
 - **`dqp init`** recognises numeric tables (header above rows of numbers and dates) and text tables

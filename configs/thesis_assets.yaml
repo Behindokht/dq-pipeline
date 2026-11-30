@@ -1,3 +1,4 @@
+config_version: 1
 dataset: thesis_assets
 description: >
   Multi-asset data from my MSc thesis "Art on the Portfolio Wall" (1998-2025):

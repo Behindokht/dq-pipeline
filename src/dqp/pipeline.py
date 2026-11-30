@@ -80,12 +80,15 @@ def run(config_path: str | Path, llm_client=None) -> dict:
         "dataset": config.dataset,
         "config_file": str(config_path),
         "config_sha256": config_hash,
+        "config_version": config.config_version,
         "dqp_version": __version__,
         "started_at": _now(),
         "status": "running",
         "steps": [],
         "loads": [],
     }
+    if config._version_note:
+        log["config_version_note"] = config._version_note
 
     con = duckdb.connect(str(db_path))
     try:

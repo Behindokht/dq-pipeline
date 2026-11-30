@@ -1,3 +1,4 @@
+config_version: 1
 dataset: copper
 description: >
   Monthly metal, oil and dollar series 1960 onwards (800 months), exported from

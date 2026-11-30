@@ -2,6 +2,7 @@
 # The sheet is Google's own public example from the Sheets API documentation
 # (fictional students). It is not published on the site; it only proves that a
 # public sheet can be downloaded and checked end to end.
+config_version: 1
 dataset: google_sample_sheet
 description: Google's public example spreadsheet from the Sheets API documentation (fictional data)
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from dqp.config import DatasetConfig, slugify
+from dqp.config import CONFIG_VERSION, DatasetConfig, slugify
 from dqp.connectors import load_source
 from dqp.init.detect import ID_NAME, InitError, detect_csv, detect_excel, detect_type
 from dqp.profiling import ProfileSettings, profile_table
@@ -48,7 +48,7 @@ class Analysis:
 
     def config(self, accepted: list[Suggestion] | None = None, description: str | None = None) -> dict:
         """The config as a dict, with the given suggestions switched on."""
-        cfg: dict = {"dataset": self.dataset}
+        cfg: dict = {"config_version": CONFIG_VERSION, "dataset": self.dataset}
         if description:
             cfg["description"] = description
         cfg["sources"] = [self.source]

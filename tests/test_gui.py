@@ -299,3 +299,16 @@ def test_old_work_folders_are_removed(tmp_path, monkeypatch):
     os.utime(old, (time.time() - 2 * 86400,) * 2)
     assert prune_stale_work_dirs() == [old]
     assert not old.exists() and new.exists() and (tmp_path / "other").exists()
+
+
+def test_saved_settings_from_a_newer_dqp_get_one_sentence():
+    at = finished_example()
+    settings = portable(at.session_state.result_cfg, at.session_state.an)
+    assert settings.count("config_version: 1\n") == 1                  # the downloaded file says its format
+    newer = settings.replace("config_version: 1\n", "config_version: 2\nsome_future_option: true\n")
+    at = start()
+    at.radio(key="how").set_value("Saved settings").run()
+    at.file_uploader(key="saved_yaml").set_value(("shop_orders.yaml", newer.encode(), "text/yaml")).run()
+    assert not at.exception
+    msg = at.error[0].value
+    assert "settings format 2" in msg and "newer dqp" in msg and "some_future_option" not in msg

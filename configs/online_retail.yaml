@@ -1,3 +1,4 @@
+config_version: 1
 dataset: online_retail
 description: >
   Online Retail II: all 1,067,371 invoice lines of a UK online retailer, December 2009 to

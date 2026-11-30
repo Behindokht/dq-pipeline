@@ -16,9 +16,36 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+
+
+CONFIG_VERSION = 1
+"""The settings format this dqp writes and reads. Raised only when a change would make an
+older file mean something else or fail; adding an optional setting does not raise it."""
+
+
+class ConfigVersionError(ValueError):
+    pass
+
+
+def check_config_version(raw: dict, where: str = "this settings file") -> tuple[int, str | None]:
+    """(version, note). Runs before anything else in the file is read, so a file from a
+    newer dqp gets this sentence instead of an error about an option this dqp does not know."""
+    if "config_version" not in raw:
+        return 1, (f"{where} has no config_version; read as version 1 (the format before versions "
+                   f"were written). Add `config_version: {CONFIG_VERSION}` at the top to say so")
+    v = raw["config_version"]
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        raise ConfigVersionError(f"{where}: config_version must be a whole number such as "
+                                 f"{CONFIG_VERSION}, not {v!r}")
+    if v > CONFIG_VERSION:
+        raise ConfigVersionError(
+            f"{where} uses settings format {v}, written by a newer dqp; this dqp reads format "
+            f"{CONFIG_VERSION} and older. Update it with  pip install --upgrade \"dq-pipeline[gui] @ "
+            f"git+https://github.com/Behindokht/dq-pipeline\"  and run again")
+    return v, None
 
 
 class _Strict(BaseModel):
@@ -355,7 +382,17 @@ class SummaryConfig(_Strict):
 
 
 class DatasetConfig(_Strict):
+    config_version: int = Field(default=1, description="Settings format; see CONFIG_VERSION.")
     dataset: str = Field(pattern=NAME_PATTERN)
+    _version_note: str | None = PrivateAttr(default=None)       # set by load_config, goes into the run log
+
+    @model_validator(mode="before")
+    @classmethod
+    def _known_version(cls, raw):
+        # before the fields: a newer file must not fail on an option this dqp does not know yet
+        if isinstance(raw, dict):
+            check_config_version(raw)
+        return raw
     description: str = ""
     sources: list[Source] = Field(min_length=1)
     profiling: ProfilingConfig = Field(default_factory=ProfilingConfig)
@@ -415,7 +452,9 @@ def load_config(path: str | Path) -> tuple[DatasetConfig, str]:
     raw = yaml.safe_load(text)
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: config must be a YAML mapping")
+    _, note = check_config_version(raw, str(path))
     config = DatasetConfig.model_validate(raw)
+    config._version_note = note
     return config, hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
