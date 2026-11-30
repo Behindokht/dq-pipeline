@@ -20,7 +20,26 @@ from dqp import __version__
 from dqp.pipeline import run
 
 
+def _safe_output() -> None:
+    """Column and check names can be in any script. On Windows, output that goes to a file
+    or a pipe (a scheduled task's log) uses the ANSI code page, which cannot write Persian
+    or Chinese: Python would stop with an error after the run. Files get UTF-8; a console
+    that cannot show a character shows ? instead."""
+    for stream in (sys.stdout, sys.stderr):
+        enc = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if enc in ("utf8", "utf8sig") or not hasattr(stream, "reconfigure"):
+            continue
+        try:
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_output()
     parser = argparse.ArgumentParser(prog="dqp", description="Generic data quality & insight pipeline")
     parser.add_argument("--version", action="version", version=f"dq-pipeline {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

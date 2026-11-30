@@ -81,7 +81,7 @@ def test_every_tab_becomes_a_table(tmp_path, fake_google):
     assert loads["raw_crm__deals"]["source_type"] == "gsheet" and loads["raw_crm__deals"]["location"] == URL
     assert loads["raw_crm__deals"]["notes"][0].startswith("downloaded from Google Sheets")
     assert fake_google.calls == [export_url(URL)[0]]
-    html = (Path(log["db_path"]).parent / "report.html").read_text()
+    html = (Path(log["db_path"]).parent / "report.html").read_text(encoding="utf-8")
     assert f'<a href="{URL}">Google Sheet</a>' in html
 
 
@@ -111,11 +111,11 @@ def test_init_from_a_sheet_link(tmp_path, fake_google, monkeypatch):
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "crm.yaml"
     assert main(["init", URL, "--name", "crm", "--out", str(out)]) == 0
-    cfg = yaml.safe_load(out.read_text())
+    cfg = yaml.safe_load(out.read_text(encoding="utf-8"))
     src = cfg["sources"][0]
     assert src["type"] == "gsheet" and src["url"] == URL and "path" not in src
     assert src["sheets"] == [{"sheet": "Deals", "header_rows": 0}, {"sheet": "Owners", "header_rows": 2}]
-    assert "#   crm__deals: [deal_id]" not in out.read_text()                # D-001 are text already
+    assert "#   crm__deals: [deal_id]" not in out.read_text(encoding="utf-8")                # D-001 are text already
     cfg["output_dir"] = str(tmp_path / "out")
-    out.write_text(yaml.safe_dump(cfg))
+    out.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     assert run(out)["status"] == "success"

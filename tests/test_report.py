@@ -89,7 +89,7 @@ def test_all_passing_checks_start_collapsed(tmp_path):
            "sources": [{"name": "ok", "type": "csv", "path": str(data)}], "summary": {"provider": "none"}}
     p = tmp_path / "ok.yaml"
     p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
-    html = (Path(run(p)["db_path"]).parent / "report.html").read_text()
+    html = (Path(run(p)["db_path"]).parent / "report.html").read_text(encoding="utf-8")
     assert "checks passed. Show them</summary>" in html
 
 
@@ -107,11 +107,11 @@ def test_site_lists_each_run_and_copies_its_report(tmp_path):
     out_dir = Path(log["db_path"]).parent
     site = tmp_path / "site"
     assert main(["site", "--out", str(site), "--repo-url", "https://github.com/x/y", str(out_dir)]) == 0
-    index = (site / "index.html").read_text()
+    index = (site / "index.html").read_text(encoding="utf-8")
     assert "<title>dq-pipeline Reports</title>" in index
     assert 'href="prices/"' in index and "https://github.com/x/y" in index
     assert "on arrival" in index and "after cleaning" in index
-    assert (site / "prices" / "index.html").read_text() == (out_dir / "report.html").read_text()
+    assert (site / "prices" / "index.html").read_text(encoding="utf-8") == (out_dir / "report.html").read_text(encoding="utf-8")
     assert (site / ".nojekyll").exists()
 
 
@@ -138,10 +138,10 @@ def test_snapshot_of_quality_only_report_goes_on_the_site(tmp_path):
     out_dir = Path(run(setup(tmp_path, show_values=False))["db_path"]).parent
     snap = tmp_path / "snap"
     assert main(["snapshot", str(out_dir), "--out", str(snap)]) == 0
-    log = json.loads((snap / "run_log.json").read_text())
+    log = json.loads((snap / "run_log.json").read_text(encoding="utf-8"))
     assert log["snapshot"] is True and "highlights" not in log and "steps" not in log
     assert "/" not in log["loads"][0]["location"]                 # no local paths
     for value in ("117.5", "118.75", "Source: example"):
-        assert value not in "".join(p.read_text() for p in snap.iterdir())
+        assert value not in "".join(p.read_text(encoding="utf-8") for p in snap.iterdir())
     assert main(["site", "--out", str(tmp_path / "site"), str(snap)]) == 0
-    assert "a local run (data not in the repo)" in (tmp_path / "site" / "index.html").read_text()
+    assert "a local run (data not in the repo)" in (tmp_path / "site" / "index.html").read_text(encoding="utf-8")

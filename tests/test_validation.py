@@ -235,8 +235,8 @@ def test_rule_on_unreadable_column_explains_why(tmp_path):
 
 def test_unquoted_off_in_yaml_switches_a_check_off(tmp_path):
     p = setup(tmp_path)
-    p.write_text(p.read_text().replace("generic: {}", "generic:\n    no_missing_periods: off"), encoding="utf-8")
-    assert "no_missing_periods: off" in p.read_text()
+    p.write_text(p.read_text(encoding="utf-8").replace("generic: {}", "generic:\n    no_missing_periods: off"), encoding="utf-8")
+    assert "no_missing_periods: off" in p.read_text(encoding="utf-8")
     log = run(p)
     assert not [c for c in log["checks"].values() if c["kind"] == "no_missing_periods"]
 

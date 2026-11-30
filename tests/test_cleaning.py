@@ -115,7 +115,7 @@ def test_snake_case_rename_and_lineage(tmp_path):
     con = db(log)
     cols = [r[0] for r in con.execute("DESCRIBE stg_prices").fetchall()]
     assert cols == ["_row", "date", "price", "note"]
-    info = json.loads((Path(log["db_path"]).parent / "cleaning.json").read_text())["tables"]["stg_prices"]
+    info = json.loads((Path(log["db_path"]).parent / "cleaning.json").read_text(encoding="utf-8"))["tables"]["stg_prices"]
     assert info["lineage"] == {"date": "Date", "price": "Price (EUR)", "note": "Note"}
 
 
@@ -244,13 +244,13 @@ def test_text_columns_keep_codes_as_text(tmp_path):
     import yaml as _y
     csv = "invoice,amount\n" + "".join(f"{489434 + i},{i + 1}\n" for i in range(40)) + "C489449,-5\n"
     p = setup(tmp_path, csv=csv)
-    cfg = _y.safe_load(p.read_text())
+    cfg = _y.safe_load(p.read_text(encoding="utf-8"))
     plain = run(p)                                                         # without the override
     (c,) = [c for c in plain["checks"].values() if c["stage"] == "raw" and "'invoice'" in c["name"]]
     assert c["status"] == "WARN"                                           # C489449 "is not numeric"
     cfg["text_columns"] = {"prices": ["invoice"]}
     cfg["output_dir"] = str(tmp_path / "out2")
-    p.write_text(_y.safe_dump(cfg))
+    p.write_text(_y.safe_dump(cfg), encoding="utf-8")
     log = run(p)
     assert not [c for c in log["checks"].values() if "'invoice'" in c["name"]]   # no type check on text
     con = db(log)
@@ -261,8 +261,8 @@ def test_text_columns_keep_codes_as_text(tmp_path):
 def test_text_columns_unknown_column_is_an_error(tmp_path):
     import yaml as _y
     p = setup(tmp_path)
-    cfg = _y.safe_load(p.read_text()); cfg["text_columns"] = {"prices": ["invoce"]}
-    p.write_text(_y.safe_dump(cfg))
+    cfg = _y.safe_load(p.read_text(encoding="utf-8")); cfg["text_columns"] = {"prices": ["invoce"]}
+    p.write_text(_y.safe_dump(cfg), encoding="utf-8")
     with pytest.raises(ValueError, match="no column"):
         run(p)
 
