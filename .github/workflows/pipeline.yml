@@ -1,5 +1,5 @@
 # Runs on every push and pull request, every Monday, and on demand:
-#   1. tests      the full pytest suite, on Python 3.10 and 3.12
+#   1. tests      the full pytest suite, on Python 3.10 and 3.12 (Linux), and 3.12 on Windows and macOS
 #      package    installs the package the way the README says, in a clean environment outside
 #                 the repository, and checks that the CLI and the GUI start
 #   2. run        the pipeline on the public datasets (--strict: a FAIL stops the build);
@@ -32,10 +32,18 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.12"]   # oldest supported and current
+        include:                           # most analysts work on Windows; macOS for the rest
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
+    name: tests (${{ matrix.os }}, ${{ matrix.python-version }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
