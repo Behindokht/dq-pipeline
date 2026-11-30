@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
                          help="keep _row, the line number in the source file")
     exp_cmd.add_argument("--allow-failed", action="store_true",
                          help="export even if validation after cleaning failed")
+    exp_cmd.add_argument("--escape-formulas", action="store_true",
+                         help="CSV: put a ' in front of text that starts with = + - or @, so a "
+                              "spreadsheet program cannot read it as a formula (changes those values)")
     init_cmd = sub.add_parser("init", help="write a starter config for a data file")
     init_cmd.add_argument("file", help="a CSV or Excel file")
     init_cmd.add_argument("--name", default=None, help="dataset name (default: from the file name)")
@@ -77,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         from dqp.export import ExportError, export_run
         try:
             m = export_run(args.run, args.format, args.tables, args.out, args.allow_failed,
-                           args.keep_row_numbers, args.include_rejected)
+                           args.keep_row_numbers, args.include_rejected, args.escape_formulas)
         except ExportError as exc:
             print(f"[not exported] {exc}", file=sys.stderr)
             return 1
@@ -85,6 +88,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"exported {len(m['files'])} table(s) to {m['out']}/{note}")
         for f in m["files"]:
             print(f"  {f['file']:<48} {f['rows']:>10,} rows")
+        risky = sum(f.get("cells_like_formulas", 0) for f in m["files"])
+        if risky and m["format"] == "xlsx":
+            print(f"  {risky:,} text cell(s) start with = + - or @; written as text, so Excel shows them and runs nothing")
+        elif risky and m["formulas_escaped"]:
+            print(f"  {risky:,} text cell(s) start with = + - or @; a ' was put in front of each (--escape-formulas)")
+        elif risky and m["format"] == "csv":
+            print(f"  {risky:,} text cell(s) start with = + - or @, which a spreadsheet program may run as a "
+                  f"formula; kept as they are. Use --escape-formulas if the files are opened in Excel")
         return 0
     if args.command == "snapshot":
         from dqp.site import make_snapshot

@@ -90,3 +90,13 @@ def test_an_uncommented_empty_section_is_read_as_empty(tmp_path):
                     "validation:\ncleaning:\ntext_columns:\nmarts:\n", encoding="utf-8")
     cfg, _ = load_config(path)
     assert cfg.validation.rules == [] and cfg.cleaning == {} and cfg.marts == []
+
+
+def test_a_doubled_quote_inside_a_quoted_cell_is_one_quote(tmp_path):
+    log, _ = run_file(tmp_path, 'id,note\n1,"a ""b"" c"\n2,"=H(""x"")"\n3,"x, ""y"""\n')
+    con = duckdb.connect(log["db_path"], read_only=True)
+    try:
+        notes = [r[0] for r in con.execute('SELECT note FROM "raw_shape" ORDER BY id').fetchall()]
+    finally:
+        con.close()
+    assert notes == ['a "b" c', '=H("x")', 'x, "y"']

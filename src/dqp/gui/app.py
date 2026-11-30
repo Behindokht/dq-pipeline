@@ -11,12 +11,15 @@ The GUI only builds a config and calls the same functions as the command line
 
 from __future__ import annotations
 
+import atexit
 import copy
 import io
 import os
 import re
 import shutil
 import tempfile
+import time
+import weakref
 import zipfile
 from html import escape as e
 from pathlib import Path
@@ -52,10 +55,39 @@ ss = st.session_state
 
 # ------------------------------------------------------------------ helpers
 
+WORK_PREFIX = "dqp-gui-"
+STALE_AFTER = 24 * 3600
+
+
 def work_dir() -> Path:
+    """This session's folder for uploads, downloads and runs. Removed when the session
+    ends (Streamlit drops its state) or when `dqp gui` stops; folders of sessions that
+    ended badly are removed after a day, when the next session starts."""
     if "work" not in ss:
-        ss.work = Path(tempfile.mkdtemp(prefix="dqp-gui-"))
+        prune_stale_work_dirs()
+        path = Path(tempfile.mkdtemp(prefix=WORK_PREFIX))
+        ss.work = path
+        ss.work_anchor = _Anchor()          # lives as long as the session's state does
+        weakref.finalize(ss.work_anchor, shutil.rmtree, path, True)
+        atexit.register(shutil.rmtree, path, True)
     return ss.work
+
+
+class _Anchor:
+    """Its finalizer removes the session's folder when Streamlit drops the session."""
+
+
+def prune_stale_work_dirs(now: float | None = None) -> list[Path]:
+    now = time.time() if now is None else now
+    gone = []
+    for p in Path(tempfile.gettempdir()).glob(WORK_PREFIX + "*"):
+        try:
+            if p.is_dir() and now - p.stat().st_mtime > STALE_AFTER:
+                shutil.rmtree(p, ignore_errors=True)
+                gone.append(p)
+        except OSError:
+            pass
+    return gone
 
 
 def show_error(exc: BaseException, lead: str = "") -> None:
@@ -68,7 +100,7 @@ def show_error(exc: BaseException, lead: str = "") -> None:
 
 def reset(keep_step: bool = False) -> None:
     for k in list(ss.keys()):
-        if k not in ("work",) and not (keep_step and k == "step"):
+        if k not in ("work", "work_anchor") and not (keep_step and k == "step"):
             del ss[k]
 
 
@@ -616,12 +648,29 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
     fmt = c1.radio("Cleaned data as", ["Excel", "CSV"], horizontal=True, key="fmt")
     rej = c2.checkbox("Include the rows set aside", key="rej")
     anyway = c3.checkbox("Validation failed: download anyway", key="anyway") if failed else False
-    try:
-        data, fname, mime = export_bytes(run_dir, fmt, rej, anyway, an.dataset)
-        st.download_button(f"Cleaned data ({fname})", data, file_name=fname, mime=mime, type="primary",
-                           key="dl_data", width="stretch")
-    except ExportError as exc:
-        st.warning(str(exc).split(": ", 1)[-1].replace("--allow-failed", "“download anyway”"))
+    want = (log["run_id"], fmt, rej, anyway)
+    ready = ss.get("download")
+    if ready and ready["key"] == want:
+        st.download_button(f"Cleaned data ({ready['name']})", ready["data"], file_name=ready["name"],
+                           mime=ready["mime"], type="primary", key="dl_data", width="stretch")
+        if ready["risky"]:
+            st.caption(f"{ready['risky']:,} text cell(s) start with = + - or @. "
+                       + ("They are written as text, so Excel shows them and runs nothing." if fmt == "Excel"
+                          else "They are kept as they are; a spreadsheet program may read them as formulas, "
+                               "so open the CSV files with care or choose Excel."))
+    elif st.button("Prepare the download", key="prepare", type="primary", width="stretch",
+                   disabled=failed and not anyway):
+        try:
+            with st.spinner("Writing the cleaned data…"):
+                data, name, mime, risky = export_bytes(run_dir, fmt, rej, anyway, an.dataset)
+            # only the latest one is kept: one copy of the data in memory, not one per choice
+            ss.download = {"key": want, "data": data, "name": name, "mime": mime, "risky": risky}
+            st.rerun()
+        except ExportError as exc:
+            st.warning(str(exc).split(": ", 1)[-1].replace("--allow-failed", "“download anyway”"))
+    elif failed and not anyway:
+        st.caption("Validation after cleaning failed, so the cleaned data is not offered. "
+                   "Tick “download anyway” to get it all the same.")
     d1, d2 = st.columns(2)
     d1.download_button("Report (HTML)", report, file_name=f"{an.dataset}_report.html", mime="text/html",
                        key="dl_report", width="stretch")
@@ -662,19 +711,24 @@ def show_tables(db: Path, rows: int = 200) -> None:
         con.close()
 
 
-def export_bytes(run_dir: Path, fmt: str, rejected: bool, anyway: bool, dataset: str) -> tuple[bytes, str, str]:
-    out = Path(tempfile.mkdtemp(dir=work_dir()))
-    export_run(run_dir, "xlsx" if fmt == "Excel" else "csv", "all", out, allow_failed=anyway,
-                   include_rejected=rejected)
-    if fmt == "Excel":
-        return (out / f"{dataset}.xlsx").read_bytes(), f"{dataset}_clean.xlsx", \
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(out.rglob("*")):
-            if p.is_file():
-                z.write(p, p.relative_to(out))
-    return buf.getvalue(), f"{dataset}_clean.zip", "application/zip"
+def export_bytes(run_dir: Path, fmt: str, rejected: bool, anyway: bool,
+                 dataset: str) -> tuple[bytes, str, str, int]:
+    """The export as bytes for the download button. The files are written to a temporary
+    folder that is removed again straight away."""
+    with tempfile.TemporaryDirectory(dir=work_dir()) as tmp:
+        out = Path(tmp)
+        m = export_run(run_dir, "xlsx" if fmt == "Excel" else "csv", "all", out, allow_failed=anyway,
+                       include_rejected=rejected)
+        risky = sum(f.get("cells_like_formulas", 0) for f in m["files"])
+        if fmt == "Excel":
+            return (out / f"{dataset}.xlsx").read_bytes(), f"{dataset}_clean.xlsx", \
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", risky
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(out.rglob("*")):
+                if p.is_file():
+                    z.write(p, p.relative_to(out))
+        return buf.getvalue(), f"{dataset}_clean.zip", "application/zip", risky
 
 
 # ------------------------------------------------------------------ page

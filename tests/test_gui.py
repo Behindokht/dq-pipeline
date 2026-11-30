@@ -252,3 +252,50 @@ def test_the_rule_builder_offers_what_fits_and_tries_it():
     at.button(key="run").click().run()
     log = at.session_state.result
     assert not [c for c in log["checks"].values() if c["status"] == "ERROR"]
+
+
+def finished_example():
+    at = analyse_example(start())
+    at.button(key="next1").click().run()
+    fill_reasons(at)
+    for k in ("next2", "next3", "run"):
+        at.button(key=k).click().run()
+    return at
+
+
+def test_the_download_is_built_once_when_asked(monkeypatch):
+    import dqp.export
+    calls = []
+    real = dqp.export.export_run
+
+    def counted(*a, **k):
+        calls.append(a[1])
+        return real(*a, **k)
+    monkeypatch.setattr(dqp.export, "export_run", counted)       # app.py imports it on every rerun
+    at = finished_example()
+    page = at.session_state.work if "work" in at.session_state else None
+    assert calls == [] and not [b for b in at.get("download_button") if b.key == "dl_data"]
+    at.button(key="prepare").click().run()
+    assert calls == ["xlsx"] and at.session_state.download["name"] == "shop_orders_clean.xlsx"
+    at.checkbox(key="rej").check().run()              # another choice: asked again, not rebuilt yet
+    assert calls == ["xlsx"] and at.button(key="prepare")
+    at.checkbox(key="rej").uncheck().run()            # back to the first choice: kept, not rebuilt
+    at.run()
+    assert calls == ["xlsx"]
+    leftovers = [p for p in page.iterdir() if p.is_dir() and p.name.startswith("tmp")] if page else []
+    assert leftovers == []                            # the export's temporary folder is gone
+
+
+def test_old_work_folders_are_removed(tmp_path, monkeypatch):
+    import os
+    import tempfile
+    import time
+
+    from dqp.gui.app import prune_stale_work_dirs
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    old, new = tmp_path / "dqp-gui-old", tmp_path / "dqp-gui-new"
+    old.mkdir(), new.mkdir()
+    (tmp_path / "other").mkdir()
+    os.utime(old, (time.time() - 2 * 86400,) * 2)
+    assert prune_stale_work_dirs() == [old]
+    assert not old.exists() and new.exists() and (tmp_path / "other").exists()

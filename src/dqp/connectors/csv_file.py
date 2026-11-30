@@ -39,7 +39,10 @@ def load_csv(source: CsvSource, con: duckdb.DuckDBPyConnection) -> list[LoadResu
         CREATE OR REPLACE TABLE {table} AS
         SELECT * FROM read_csv(
             ?, delim = ?, header = ?, encoding = ?, skip = ?,
-            all_varchar = true, auto_detect = true, null_padding = true, strict_mode = false{extra}
+            all_varchar = true, auto_detect = true, null_padding = true, strict_mode = false,
+            quote = '"', escape = '"'{extra}
+            -- quote and escape are named: with strict_mode off, DuckDB otherwise keeps a doubled
+            -- quote ("") inside a quoted cell as two characters instead of one
         )
         """
     args = [str(path), source.delimiter, source.header, source.encoding, source.skip_rows]

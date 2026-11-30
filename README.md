@@ -22,7 +22,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-259 tests cover the layers and the GUI (`pytest`).
+268 tests cover the layers and the GUI (`pytest`).
 
 ## Example: one million real transactions
 
@@ -143,7 +143,8 @@ not uploaded anywhere (a Google Sheet is downloaded from Google, nothing more).
    added ("41 of 83 rows break this rule now"), and keeps out a rule that cannot run, saying why.
 5. **Results**: the verdict, checks before and after cleaning, what needs a look, the summary, the
    cleaned tables and the rows set aside (with the step and reason that set each one aside), and
-   the full report. Download the cleaned data (Excel or CSV), the report, and the settings as a
+   the full report. Download the cleaned data (Excel or CSV; written only when you ask, then kept
+   while the choices stay the same), the report, and the settings as a
    YAML file: `dqp run` on that file gives the same result, so the checks can run on a schedule.
 
 | Cleaning: suggestions and reasons | Results |
@@ -191,6 +192,13 @@ every push, against Google's public example sheet from the Sheets API documentat
 **`dqp export`** writes every cleaned table and mart (`--tables staging|marts`, `--include-rejected`)
 with an `export_manifest.json` naming the run and its validation result. Data that failed validation
 after cleaning is not exported unless you pass `--allow-failed`.
+
+Text that starts like a formula (`=`, `+`, `-`, `@`) can run when a file is opened in a spreadsheet
+program. The Excel export writes every text value as text, so it shows and never runs. CSV keeps
+values as they are, counts such cells in the manifest and says so; `--escape-formulas` puts a `'` in
+front of them (that changes the values, so it is only done when asked). A table with more rows than
+an Excel sheet holds gets a message suggesting CSV or Parquet, and sheet names follow Excel's rules
+(31 characters, no `[]:*?/\`, not `History`).
 
 Then add your own rules and cleaning steps to the config, look at the report again, repeat.
 
@@ -452,6 +460,9 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   If two columns would get the same name (`Order ID` and `order_id`), the one that is already tidy keeps
   it and the others are numbered `_2`, `_3`; the cleaning log lists each numbered name. A header with
   no letters or digits at all (`€`) becomes `column`, then `column_2`.
+- **Quotes in CSV:** a doubled quote inside a quoted cell (`"a ""b"" c"`) is read as one quote. CSV
+  files are read with `"` as both quote and escape character; a file that escapes quotes with a
+  backslash instead is not detected.
 - **Odd CSV shapes:** a line break inside a quoted cell is kept inside that cell (such files are read
   with DuckDB's slower single-thread reader, and the load log says so). A file with a single column
   loads as one column. A file with a header and no rows loads with 0 rows and fails the
