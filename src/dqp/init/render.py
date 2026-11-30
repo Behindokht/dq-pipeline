@@ -1,0 +1,116 @@
+"""The proposals as a YAML config a person can read: detected settings active,
+suggestions commented out with the reason, cleaning steps waiting for a reason."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import yaml
+
+from dqp.config import DatasetConfig
+from dqp.init.detect import InitError
+from dqp.init.suggest import Analysis, Suggestion, analyse
+
+
+def build_config(path: str | Path, name: str | None = None) -> tuple[str, list[str]]:
+    """Return (config text, notes). The config is validated and loaded once before
+    it is returned, so the person gets a file that runs."""
+    an = analyse(path, name)
+    text = _render(an)
+    DatasetConfig.model_validate(yaml.safe_load(text))     # the written file must load as written
+    return text, an.notes
+
+
+def _render(an: Analysis) -> str:
+    filename = an.label
+    out = [
+        f"# Starter config written by `dqp init` for {filename}.",
+        "# Active settings were detected from the file; check them once.",
+        "# Lines starting with '#' are suggestions: uncomment the ones you agree with.",
+        "# Cleaning steps need a reason in your own words: it goes into the cleaning log.",
+        "",
+        yaml.safe_dump({"dataset": an.dataset, "description": f"TODO: what {filename} contains and where it comes from"},
+                       sort_keys=False, allow_unicode=True).rstrip(),
+        "",
+        "# header_rows count from 0, so header_rows: 3 is the 4th row as Excel shows it."
+        if an.source["type"] != "csv" else "# Detected from the first lines of the file.",
+        yaml.safe_dump({"sources": [an.source]}, sort_keys=False, allow_unicode=True).rstrip(),
+        "",
+    ]
+    def by(sec: str) -> list[Suggestion]:
+        return [s for s in an.suggestions if s.section == sec]
+
+    if by("text_columns"):
+        out.append("# IDs and codes that look numeric; keep them as text so 001 and C123 are not judged as numbers:")
+        out.append("# text_columns:")
+        out += [f"#   {s.table}: {_flow(s.config)}" for s in by("text_columns")]
+        out.append("")
+
+    out.append("# ------------------------------------------------------------------ cleaning")
+    steps = by("cleaning")
+    if steps:
+        out.append("# cleaning:")
+        for table in dict.fromkeys(s.table for s in steps):
+            out.append(f"#   {table}:")
+            for s in (s for s in steps if s.table == table):
+                out += ["#" + line[1:] for line in _step_lines(s)]
+    else:
+        out.append("# No cleaning suggested: no footer rows, duplicates or odd column names found.")
+    out.append("")
+
+    out.append("# ------------------------------------------------------------------ validation")
+    out.append("# Suggested by the current data: keep only rules that must ALWAYS hold.")
+    out.append("# Column names assume the cleaning steps above are used.")
+    out.append("# validation:")
+    if by("generic"):
+        out.append("#   generic:")
+        for s in by("generic"):
+            (k, v), = s.config.items()
+            out.append(f"#     {k}: {v}      # {s.note.split(':')[0]}")
+    if by("rules"):
+        out.append("#   rules:")
+        for s in by("rules"):
+            (k, v), = s.config.items()
+            out += [f"#     - table: {s.table}", f"#       {k}: {_inline(v)}"]
+    out.append("")
+    out.append("summary:\n  provider: auto            # an LLM if an API key is set, else the built-in template")
+    return "\n".join(out) + "\n"
+
+
+def _step_lines(s: Suggestion) -> list[str]:
+    (kind, v), = s.config.items()
+    if isinstance(v, dict) and kind != "rename":
+        lines = [f"    - {kind}:".ljust(39) + f"# {s.note}"]
+        for k, x in v.items():
+            if k == "reason" and not x:
+                x = "TODO: why these rows are not data (footer notes?)" if kind == "drop_rows" \
+                    else "TODO: why a repeated row is a mistake here"
+            lines.append(f"        {k}: {_inline(x)}")
+        return lines
+    return [f"    - {kind}: {_inline(v)}".ljust(39) + f"# {s.note}"]
+
+
+def _inline(v) -> str:
+    return yaml.safe_dump(v, default_flow_style=True, allow_unicode=True, width=10**6).strip().removesuffix("\n...")
+
+
+def _yaml_scalar(name: str) -> str:
+    """A column name as a YAML scalar: bare when that is safe, quoted otherwise."""
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) else yaml.safe_dump(name).strip().removesuffix("\n...")
+
+
+def _flow(items: list[str]) -> str:
+    return "[" + ", ".join(_yaml_scalar(i) for i in items) + "]"
+
+
+def write_config(path: str | Path, out: str | Path | None = None, name: str | None = None,
+                 force: bool = False) -> tuple[Path, list[str]]:
+    text, notes = build_config(path, name)
+    dataset = yaml.safe_load(text)["dataset"]
+    target = Path(out) if out else (Path("configs") if Path("configs").is_dir() else Path(".")) / f"{dataset}.yaml"
+    if target.exists() and not force:
+        raise InitError(f"{target} already exists; pass --force to overwrite it or --out to choose another file")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return target, notes

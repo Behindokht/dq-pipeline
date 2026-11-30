@@ -1,5 +1,7 @@
 # Runs on every push and pull request, every Monday, and on demand:
-#   1. tests      the full pytest suite, on Python 3.10 and 3.12 (Linux), and 3.12 on Windows and macOS
+#   1. lint       ruff (rules in pyproject.toml)
+#      tests      the full pytest suite on Linux, Python 3.10 and 3.12; coverage minimum on 3.12
+#      tests-os   the same on Windows and macOS (3.12); reported, not waited for by the site
 #      package    installs the package the way the README says, in a clean environment outside
 #                 the repository, and checks that the CLI and the GUI start
 #   2. run        the pipeline on the public datasets (--strict: a FAIL stops the build);
@@ -31,24 +33,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff==0.16.9"
+      - run: ruff check src tests
+
   tests:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
         python-version: ["3.10", "3.12"]   # oldest supported and current
-        include:                           # most analysts work on Windows; macOS for the rest
-          - os: windows-latest
-            python-version: "3.12"
-          - os: macos-latest
-            python-version: "3.12"
-    name: tests (${{ matrix.os }}, ${{ matrix.python-version }})
+    name: tests (linux, ${{ matrix.python-version }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: pytest, with a coverage minimum (pyproject.toml, fail_under) on 3.12
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.12" ]; then
+            pytest -q --cov --cov-report=term --cov-report=json:coverage.json
+            python -c "import json; p = json.load(open('coverage.json', encoding='utf-8'))['totals']['percent_covered']; json.dump({'schemaVersion': 1, 'label': 'coverage', 'message': f'{p:.0f}%', 'color': 'brightgreen' if p >= 90 else 'yellow'}, open('coverage-badge.json', 'w', encoding='utf-8'))"
+          else
+            pytest -q
+          fi
+      - if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-badge
+          path: coverage-badge.json
+          retention-days: 7
+
+  # Most analysts work on Windows. Reported on every push, but the site does not wait for
+  # these: a long queue for a macOS machine must not hold back the deployment.
+  tests-os:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    name: tests (${{ matrix.os }}, 3.12)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
@@ -89,7 +128,7 @@ jobs:
           /tmp/venv/bin/dqp run --strict shop.yaml
 
   run:
-    needs: tests
+    needs: [lint, tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -118,6 +157,11 @@ jobs:
       - name: Build the site
         # snapshots/ holds quality-only reports of local runs whose data is licensed
         run: dqp site --out site --repo-url "${{ github.server_url }}/${{ github.repository }}" outputs/copper outputs/online_retail snapshots/thesis_assets
+      - name: Coverage badge, served with the site (shields.io reads it)
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-badge
+          path: site/badges
       - name: Keep the run's output files
         uses: actions/upload-artifact@v4
         with:

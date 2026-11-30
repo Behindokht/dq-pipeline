@@ -24,6 +24,7 @@ The AI layer (layer 5) is only allowed to quote numbers through these IDs.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 import duckdb
 import pandas as pd
@@ -221,7 +222,7 @@ def _numeric_stats(con, table, column, v, decimal_comma, s) -> dict:
              "zeros": zeros, "negatives": negatives, "outliers": 0, "outlier_examples": []}
     if not n:
         return stats
-    stats.update(dict(zip(["p01", "p25", "median", "p75", "p99"], qs)))
+    stats.update(dict(zip(["p01", "p25", "median", "p75", "p99"], qs, strict=True)))
     iqr = stats["p75"] - stats["p25"]
     if iqr > 0:
         lo, hi = stats["p25"] - s.outlier_iqr_k * iqr, stats["p75"] + s.outlier_iqr_k * iqr
@@ -303,7 +304,7 @@ def _date_stats(con, table, column, v, slash_month_first, s) -> dict:
     if weekmask:
         out["weekmask"] = weekmask
         expected = len(open_days(dates.iloc[0], dates.iloc[-1], weekmask))
-        steps = pd.Series([len(open_days(a, b, weekmask)) - 1 for a, b in zip(dates[:-1], dates[1:])])
+        steps = pd.Series([len(open_days(a, b, weekmask)) - 1 for a, b in pairwise(dates)])
         out["note"] = ("public holidays count as missing business days" if freq == "business_daily" else
                        f"no rows on any {' or '.join(out['closed_days'])} between {out['min']} and {out['max']}: "
                        "counted as closed days, not as gaps")

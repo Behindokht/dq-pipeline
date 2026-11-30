@@ -1,0 +1,26 @@
+# Checks before each commit: `pip install -e ".[dev]"`, then `pre-commit install` once.
+# The same ruff version and rules as CI (pyproject.toml), so a commit that passes here passes there.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.9
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^(tests/fixtures/|snapshots/|docs/.*\.png)
+      - id: end-of-file-fixer
+        exclude: ^(tests/fixtures/|snapshots/)
+      - id: check-yaml
+      - id: check-added-large-files
+        args: [--maxkb=2000]
+      - id: check-merge-conflict
+  - repo: local
+    hooks:
+      - id: no-thesis-data
+        name: thesis data stays out of the repository (licensed)
+        entry: thesis data is licensed and must not be committed
+        language: fail
+        files: ^data/thesis/

@@ -97,14 +97,14 @@ def test_excel_all_sheets_become_tables(tmp_path, workbook):
     p = write_config(tmp_path, {"dataset": "thesis", "sources": [
         {"name": "thesis", "type": "excel", "path": str(workbook)}]})  # sheets defaults to "all"
     log = run(p)
-    assert [l["table"] for l in log["loads"]] == ["raw_thesis__prices_1998_2025", "raw_thesis__returns"]
+    assert [ld["table"] for ld in log["loads"]] == ["raw_thesis__prices_1998_2025", "raw_thesis__returns"]
 
 
 def test_excel_selected_sheet(tmp_path, workbook):
     p = write_config(tmp_path, {"dataset": "thesis", "sources": [
         {"name": "thesis", "type": "excel", "path": str(workbook), "sheets": ["Prices 1998-2025"]}]})
     log = run(p)
-    assert [l["table"] for l in log["loads"]] == ["raw_thesis__prices_1998_2025"]
+    assert [ld["table"] for ld in log["loads"]] == ["raw_thesis__prices_1998_2025"]
     assert log["loads"][0]["rows"] == 2
     assert log["loads"][0]["column_names"] == ["date", "sp500"]
 
@@ -257,7 +257,10 @@ def test_csv_wrong_encoding_gives_a_hint(tmp_path):
 # ---------- downloads ----------
 
 def test_download_with_checksum_and_zip_extract(tmp_path, monkeypatch):
-    import hashlib, io, urllib.request, zipfile
+    import hashlib
+    import io
+    import urllib.request
+    import zipfile
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("inner/data.csv", "a,b\n1,2\n3,4\n")
@@ -280,7 +283,8 @@ def test_download_with_checksum_and_zip_extract(tmp_path, monkeypatch):
 
 
 def test_download_checksum_mismatch_stops_the_run(tmp_path, monkeypatch):
-    import io, urllib.request
+    import io
+    import urllib.request
 
     class Resp(io.BytesIO):
         def __enter__(self): return self

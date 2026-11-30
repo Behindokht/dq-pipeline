@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("streamlit")
-from streamlit.testing.v1 import AppTest  # noqa: E402
+from streamlit.testing.v1 import AppTest
 
-from dqp.gui.helpers import portable  # noqa: E402
-from dqp.pipeline import run  # noqa: E402
+from dqp.gui.helpers import portable
+from dqp.pipeline import run
 
 APP = Path(__file__).resolve().parents[1] / "src" / "dqp" / "gui" / "app.py"
 
@@ -271,7 +271,7 @@ def test_the_download_is_built_once_when_asked(monkeypatch):
     def counted(*a, **k):
         calls.append(a[1])
         return real(*a, **k)
-    monkeypatch.setattr(dqp.export, "export_run", counted)       # app.py imports it on every rerun
+    monkeypatch.setattr(dqp.export, "export_run", counted)       # the GUI looks it up at call time
     at = finished_example()
     page = at.session_state.work if "work" in at.session_state else None
     assert calls == [] and not [b for b in at.get("download_button") if b.key == "dl_data"]
@@ -291,7 +291,7 @@ def test_old_work_folders_are_removed(tmp_path, monkeypatch):
     import tempfile
     import time
 
-    from dqp.gui.app import prune_stale_work_dirs
+    from dqp.gui.common import prune_stale_work_dirs
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
     old, new = tmp_path / "dqp-gui-old", tmp_path / "dqp-gui-new"
     old.mkdir(), new.mkdir()

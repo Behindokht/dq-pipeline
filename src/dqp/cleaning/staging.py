@@ -166,7 +166,7 @@ def _reject(con, stg, rej, raw_table, ids_sql: str, step: int, action: str, reas
     # show the row number plus the first few non-empty raw values: enough to recognise the row
     examples = []
     for r in cur.fetchall():
-        rec = dict(zip(names, r))
+        rec = dict(zip(names, r, strict=True))
         shown = {ROW: rec.pop(ROW)}
         for k, v in rec.items():
             if v is not None and len(shown) < 4:

@@ -1,0 +1,199 @@
+"""Shared by every step: session state, the work folder, choices kept between steps,
+error display, and the page header and navigation."""
+
+from __future__ import annotations
+
+import atexit
+import copy
+import shutil
+import tempfile
+import time
+import weakref
+from pathlib import Path
+
+import duckdb
+import streamlit as st
+
+from dqp.config import DatasetConfig
+from dqp.connectors import load_source
+from dqp.errors import explain
+from dqp.init import Analysis, Suggestion, suggest
+
+HERE = Path(__file__).parent
+EXAMPLE = HERE / "examples" / "shop_orders.csv"
+STEPS = ["Data", "Layout", "Cleaning", "Rules", "Results"]
+DELIMITERS = {",": "comma  ,", ";": "semicolon  ;", "\t": "tab", "|": "pipe  |"}
+VERDICT = {"passed": ("Passed", "Every check passed after cleaning."),
+           "passed_with_warnings": ("Passed with warnings", "No check failed; some need a look."),
+           "failed": ("Failed", "At least one check failed after cleaning. The data is not ready to use.")}
+
+ss = st.session_state
+
+
+WORK_PREFIX = "dqp-gui-"
+STALE_AFTER = 24 * 3600
+
+
+def work_dir() -> Path:
+    """This session's folder for uploads, downloads and runs. Removed when the session
+    ends (Streamlit drops its state) or when `dqp gui` stops; folders of sessions that
+    ended badly are removed after a day, when the next session starts."""
+    if "work" not in ss:
+        prune_stale_work_dirs()
+        path = Path(tempfile.mkdtemp(prefix=WORK_PREFIX))
+        ss.work = path
+        ss.work_anchor = _Anchor()          # lives as long as the session's state does
+        weakref.finalize(ss.work_anchor, shutil.rmtree, path, True)
+        atexit.register(shutil.rmtree, path, True)
+    return ss.work
+
+
+class _Anchor:
+    """Its finalizer removes the session's folder when Streamlit drops the session."""
+
+
+def prune_stale_work_dirs(now: float | None = None) -> list[Path]:
+    now = time.time() if now is None else now
+    gone = []
+    for p in Path(tempfile.gettempdir()).glob(WORK_PREFIX + "*"):
+        try:
+            if p.is_dir() and now - p.stat().st_mtime > STALE_AFTER:
+                shutil.rmtree(p, ignore_errors=True)
+                gone.append(p)
+        except OSError:
+            pass
+    return gone
+
+
+def show_error(exc: BaseException, lead: str = "") -> None:
+    """One plain sentence, the technical details folded away underneath."""
+    sentence, details = explain(exc)
+    st.error((lead + " " if lead else "") + sentence)
+    with st.expander("Details (for a bug report)"):
+        st.code(details, language="text")
+
+
+def reset(keep_step: bool = False) -> None:
+    for k in list(ss.keys()):
+        if k not in ("work", "work_anchor") and not (keep_step and k == "step"):
+            del ss[k]
+
+
+def local_source(an: Analysis) -> dict:
+    """The source block that reads the local file (a Google Sheet's downloaded copy)."""
+    if an.source["type"] != "gsheet":
+        return an.source
+    return {"name": an.source["name"], "type": "excel", "path": str(an.local_path),
+            **{k: v for k, v in an.source.items() if k in ("sheets", "na_values")}}
+
+
+def preview(an: Analysis, rows: int = 12) -> dict:
+    cfg = DatasetConfig.model_validate({"dataset": an.dataset, "sources": [local_source(an)]})
+    con = duckdb.connect()
+    try:
+        loads = load_source(cfg.sources[0], con)
+        return {ld.table: con.execute(f'SELECT * FROM "{ld.table}" LIMIT {rows}').df() for ld in loads if ld.table}
+    finally:
+        con.close()
+
+
+def skey(s: Suggestion) -> str:
+    """A key that stays the same when other choices change the suggestion's details."""
+    if s.section == "cleaning":
+        return f"cleaning:{s.table}:{next(iter(s.config))}"
+    if s.section == "text_columns":
+        return f"text:{s.table}"
+    if s.section == "generic":
+        return f"generic:{next(iter(s.config))}"
+    return s.id
+
+
+def keep_choices() -> None:
+    """Streamlit forgets a widget's value when the widget is not drawn (another step
+    is shown). Writing the values back once per run keeps them."""
+    for k in list(ss.keys()):
+        if k.startswith(("use:", "reason:")) or k in ("desc", "ai", "fmt", "rej", "anyway"):
+            ss[k] = ss[k]
+
+
+def checkbox(label: str, key: str, default: bool = True, **kw) -> bool:
+    if key not in ss:
+        ss[key] = default
+    return st.checkbox(label, key=key, **kw)
+
+
+def chosen(s: Suggestion) -> bool:
+    return ss.get(f"use:{skey(s)}", True)
+
+
+def current_suggestions(an: Analysis) -> tuple[list[Suggestion], dict]:
+    """Suggestions with column names that follow the renaming steps the person kept."""
+    skip = {(s.table, next(iter(s.config))) for s in an.suggestions
+            if s.section == "cleaning" and not chosen(s)}
+    return suggest(an.profiles, skip)
+
+
+def accepted(an: Analysis) -> tuple[list[Suggestion], list[str]]:
+    """The suggestions switched on, with reasons filled in, and what is still missing."""
+    sugg, _ = current_suggestions(an)
+    out, missing = [], []
+    for s in sugg:
+        if not chosen(s):
+            continue
+        s = copy.deepcopy(s)
+        if s.needs_reason:
+            reason = ss.get(f"reason:{skey(s)}", "").strip()
+            if len(reason) < 3:
+                missing.append(f"{s.table}: {step_label(s)}")
+            next(iter(s.config.values()))["reason"] = reason
+        out.append(s)
+    out += [Suggestion("cleaning", c["table"], c["step"]) for c in ss.get("custom_steps", [])]
+    out += [Suggestion("rules", r["table"], r["rule"]) for r in ss.get("custom_rules", [])]
+    return out, missing
+
+
+def final_columns(an: Analysis) -> dict[str, list[str]]:
+    _, names = current_suggestions(an)
+    return {t.removeprefix("raw_"): list(m.values()) for t, m in names.items()}
+
+
+def step_label(s: Suggestion) -> str:
+    kind, v = next(iter(s.config.items()))
+    return {"rename": lambda: f"name the date column {next(iter(v))!r} 'date'",
+            "snake_case": lambda: "tidy the column names",
+            "trim_whitespace": lambda: "remove spaces around values",
+            "drop_rows": lambda: "set aside rows that are not data",
+            "drop_duplicates": lambda: "set aside exact duplicate rows"}.get(kind, lambda: kind)()
+
+
+def style() -> None:
+    st.markdown((HERE / "style.css").read_text(encoding="utf-8").join(["<style>", "</style>"]),
+                unsafe_allow_html=True)
+    st.markdown('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600'
+                '&family=Inter+Tight:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">',
+                unsafe_allow_html=True)
+
+
+def header() -> None:
+    cells = "".join(
+        f'<li class="{"on" if i == ss.step else "done" if i < ss.step else ""}">'
+        f'<span>{i + 1:02d}</span>{name}</li>' for i, name in enumerate(STEPS))
+    st.markdown(f'<div class="dqp-head"><div class="dqp-title">Data Quality Pipeline</div>'
+                f'<ol class="dqp-steps">{cells}</ol></div>', unsafe_allow_html=True)
+
+
+def nav(next_ok: bool = True, next_label: str = "Next", why: str = "", back: bool = True) -> None:
+    st.markdown('<div class="dqp-rule"></div>', unsafe_allow_html=True)
+    left, mid, _, right = st.columns([1, 1, 2, 1])
+    if back and ss.step > 0 and left.button("Back", key=f"back{ss.step}", width="stretch"):
+        ss.step -= 1
+        st.rerun()
+    if ss.step > 0 and mid.button("Start over", key="restart", type="tertiary"):
+        reset()
+        st.rerun()
+    if next_label and right.button(next_label, key=f"next{ss.step}", type="primary", disabled=not next_ok,
+                                   width="stretch"):
+        ss.step += 1
+        st.rerun()
+    if why and not next_ok:
+        st.caption(why)

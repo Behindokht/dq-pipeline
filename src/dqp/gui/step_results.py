@@ -1,0 +1,196 @@
+"""Step 5: run the pipeline and show the verdict, the checks, the data and the downloads."""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import tempfile
+import zipfile
+from html import escape as e
+from pathlib import Path
+
+import duckdb
+import streamlit as st
+import streamlit.components.v1 as components
+import yaml
+from pydantic import ValidationError
+
+from dqp import (
+    export,  # export.export_run, looked up at call time (tests replace it)
+    pipeline,
+)
+from dqp.config import DatasetConfig
+from dqp.export import ExportError
+from dqp.gui.common import VERDICT, accepted, checkbox, nav, show_error, ss, work_dir
+from dqp.gui.helpers import portable
+from dqp.init import Analysis
+
+
+def step_results(an: Analysis) -> None:
+    st.markdown("## Run and results")
+    if ss.get("saved"):
+        st.markdown(f"<div class='dqp-note'>settings: {e(ss.saved)} · data: {e(an.label)} · "
+                    "same cleaning and rules as before</div>", unsafe_allow_html=True)
+        show_result(an, ss.result, ss.result_cfg)
+        nav(next_label="", back=False)
+        return
+    acc, missing = accepted(an)
+    if missing:
+        st.error("Go back to Cleaning: a reason is missing for " + "; ".join(missing))
+        nav(next_label="")
+        return
+    desc = st.text_area("What is this data? (optional, shown in the report)", key="desc", height=68)
+    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"))
+    ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,
+                     help="Uses ANTHROPIC_API_KEY or OPENAI_API_KEY. The model only sees computed, checked "
+                          "numbers, and its text is checked before it is used.")
+    if not has_key:
+        st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
+
+    cfg = an.config(acc, description=desc.strip() or None)
+    out_dir = work_dir() / "outputs" / an.dataset
+    cfg["output_dir"] = str(out_dir)
+    cfg["summary"] = {"provider": "auto" if ai else "none"}
+    if st.button("Run the check", type="primary", key="run"):
+        try:
+            DatasetConfig.model_validate(cfg)
+        except ValidationError as exc:
+            st.error("The settings do not fit together:\n\n" + "\n".join(f"- {e['msg']}" for e in exc.errors()))
+            return
+        path = work_dir() / f"{an.dataset}.yaml"
+        path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        with st.spinner("Profiling, cleaning and checking…"):
+            try:
+                ss.result, ss.result_cfg = pipeline.run(path), cfg
+            except Exception as exc:
+                ss.pop("result", None)
+                show_error(exc, "The run stopped.")
+    if "result" in ss:
+        show_result(an, ss.result, ss.result_cfg)
+    nav(next_label="")
+
+
+def show_result(an: Analysis, log: dict, cfg: dict) -> None:
+    if log["status"] != "success":
+        st.error(f"The run stopped: {log.get('error')}")
+        return
+    v = log["validation"]
+    title, line = VERDICT[v["status"]]
+    st.markdown(f"<div class='dqp-verdict {v['status']}'><div class='big'>{title}</div><div>{line}</div></div>",
+                unsafe_allow_html=True)
+    raw, stg = v["stages"]["raw"]["summary"], v["stages"]["staging"]["summary"]
+    rows = "".join(
+        f"<tr><td>{k}</td><td class='n'>{raw.get(k, 0)}</td><td class='n'>{stg.get(k, 0)}</td></tr>"
+        for k in ("PASS", "WARN", "FAIL", "ERROR", "INFO") if raw.get(k) or stg.get(k))
+    tables = "".join(
+        f"<tr><td>{e(t.removeprefix('stg_'))}</td><td class='n'>{c['rows_raw']:,}</td>"
+        f"<td class='n'>{c['rows_staging']:,}</td><td class='n'>{c['rows_rejected']:,}</td></tr>"
+        for t, c in log["cleaning"].items())
+    st.markdown(
+        "<div class='dqp-grid'>"
+        f"<table class='dqp-t'><tr><th>Checks</th><th class='n'>on arrival</th><th class='n'>after cleaning</th></tr>{rows}</table>"
+        f"<table class='dqp-t'><tr><th>Table</th><th class='n'>rows in</th><th class='n'>clean</th>"
+        f"<th class='n'>set aside</th></tr>{tables}</table></div>", unsafe_allow_html=True)
+
+    flagged = [c for c in log["checks"].values() if c["stage"] == "staging" and c["status"] in ("FAIL", "ERROR", "WARN")]
+    if flagged:
+        st.markdown("### What needs a look")
+        st.markdown("".join(f"<div class='dqp-hl {'attention' if c['status'] != 'WARN' else 'info'}'>"
+                            f"<b>{c['status']}</b> {e(c['table'])} · {e(c['name'])} — {e(str(c['detail']))}</div>"
+                            for c in flagged[:20]), unsafe_allow_html=True)
+
+    st.markdown("### Summary")
+    st.markdown(re.sub(r"^#{1,3} (?!Summary$)", "#### ", re.sub(r"^#{1,3} Summary\s*\n", "", log["summary_text"]),
+                       flags=re.M))
+
+    run_dir = Path(cfg["output_dir"])
+    show_tables(run_dir / f"{log['dataset']}.duckdb")
+    report = (run_dir / "report.html").read_text(encoding="utf-8")
+    st.markdown("### Download")
+    failed = v["status"] == "failed"
+    c1, c2, c3 = st.columns(3)
+    fmt = c1.radio("Cleaned data as", ["Excel", "CSV"], horizontal=True, key="fmt")
+    rej = c2.checkbox("Include the rows set aside", key="rej")
+    anyway = c3.checkbox("Validation failed: download anyway", key="anyway") if failed else False
+    want = (log["run_id"], fmt, rej, anyway)
+    ready = ss.get("download")
+    if ready and ready["key"] == want:
+        st.download_button(f"Cleaned data ({ready['name']})", ready["data"], file_name=ready["name"],
+                           mime=ready["mime"], type="primary", key="dl_data", width="stretch")
+        if ready["risky"]:
+            st.caption(f"{ready['risky']:,} text cell(s) start with = + - or @. "
+                       + ("They are written as text, so Excel shows them and runs nothing." if fmt == "Excel"
+                          else "They are kept as they are; a spreadsheet program may read them as formulas, "
+                               "so open the CSV files with care or choose Excel."))
+    elif st.button("Prepare the download", key="prepare", type="primary", width="stretch",
+                   disabled=failed and not anyway):
+        try:
+            with st.spinner("Writing the cleaned data…"):
+                data, name, mime, risky = export_bytes(run_dir, fmt, rej, anyway, an.dataset)
+            # only the latest one is kept: one copy of the data in memory, not one per choice
+            ss.download = {"key": want, "data": data, "name": name, "mime": mime, "risky": risky}
+            st.rerun()
+        except ExportError as exc:
+            st.warning(str(exc).split(": ", 1)[-1].replace("--allow-failed", "“download anyway”"))
+    elif failed and not anyway:
+        st.caption("Validation after cleaning failed, so the cleaned data is not offered. "
+                   "Tick “download anyway” to get it all the same.")
+    d1, d2 = st.columns(2)
+    d1.download_button("Report (HTML)", report, file_name=f"{an.dataset}_report.html", mime="text/html",
+                       key="dl_report", width="stretch")
+    d2.download_button("Settings for next time (YAML)", portable(cfg, an), file_name=f"{an.dataset}.yaml",
+                       mime="text/yaml", key="dl_cfg", width="stretch",
+                       help="Run the same checks again, by hand or on a schedule: dqp run <file>")
+
+    st.markdown("### Full report")
+    if hasattr(st, "iframe"):          # our own report: values are escaped, no scripts
+        st.iframe(run_dir / "report.html", height=900)
+    else:
+        components.html(report, height=900, scrolling=True)
+
+
+def show_tables(db: Path, rows: int = 200) -> None:
+    """The cleaned tables and the rows that were set aside, with the step and reason."""
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        names = [r[0] for r in con.execute("SELECT table_name FROM information_schema.tables "
+                                           "WHERE table_schema = 'main' ORDER BY table_name").fetchall()]
+        clean = [n for n in names if n.startswith(("stg_", "mart_"))]
+        rejected = [n for n in names if n.startswith("rejected_")
+                    and con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]]
+        st.markdown("### The data")
+        tabs = st.tabs([f"clean · {n.removeprefix('stg_')}" for n in clean]
+                       + [f"set aside · {n.removeprefix('rejected_')}" for n in rejected])
+        for tab, n in zip(tabs, clean + rejected, strict=True):
+            df = con.execute(f'SELECT * FROM "{n}" LIMIT {rows}').df()
+            total = con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]
+            with tab:
+                if n.startswith("stg_") and "_row" in df:
+                    df = df.drop(columns="_row")
+                st.dataframe(df, hide_index=True, width="stretch")
+                st.caption(f"{total:,} row(s)" + (f", first {rows} shown" if total > rows else "")
+                           + (". Kept with the step and reason that set them aside; download them with "
+                              "“Include the rows set aside”." if n.startswith("rejected_") else ""))
+    finally:
+        con.close()
+
+
+def export_bytes(run_dir: Path, fmt: str, rejected: bool, anyway: bool,
+                 dataset: str) -> tuple[bytes, str, str, int]:
+    """The export as bytes for the download button. The files are written to a temporary
+    folder that is removed again straight away."""
+    with tempfile.TemporaryDirectory(dir=work_dir()) as tmp:
+        out = Path(tmp)
+        m = export.export_run(run_dir, "xlsx" if fmt == "Excel" else "csv", "all", out, allow_failed=anyway,
+                       include_rejected=rejected)
+        risky = sum(f.get("cells_like_formulas", 0) for f in m["files"])
+        if fmt == "Excel":
+            return (out / f"{dataset}.xlsx").read_bytes(), f"{dataset}_clean.xlsx", \
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", risky
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(out.rglob("*")):
+                if p.is_file():
+                    z.write(p, p.relative_to(out))
+        return buf.getvalue(), f"{dataset}_clean.zip", "application/zip", risky

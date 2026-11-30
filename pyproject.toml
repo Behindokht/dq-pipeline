@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "streamlit>=1.46", "hypothesis>=6.100"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff==0.16.9", "streamlit>=1.46", "hypothesis>=6.100", "pre-commit>=3.5"]
 gui = ["streamlit>=1.46"]
 
 [project.scripts]
@@ -39,3 +39,31 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import order, bugbear, modern syntax, ruff's own checks
+select = ["F", "E", "W", "I", "B", "UP", "RUF", "C4", "SIM"]
+ignore = [
+    "E501",      # long lines: the formatter is not used; a few SQL and message lines stay readable as one line
+    "SIM108",    # ternaries are not always clearer
+    "RUF005",    # [*a, b] is not clearer than a + [b]
+    "RUF001", "RUF002", "RUF003",   # typographic quotes and non-Latin letters are on purpose (messages, Persian tests)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["dqp"]
+
+[tool.coverage.run]
+source = ["src/dqp"]
+branch = true
+omit = ["*/dqp/gui/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = false
+skip_covered = true

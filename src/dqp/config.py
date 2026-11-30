@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -46,7 +46,7 @@ class CsvSource(_Strict):
     skip_rows: int = Field(0, ge=0)
 
 
-HeaderRows = Union[int, list[int]]
+HeaderRows = int | list[int]
 
 
 def _as_header_list(value: HeaderRows) -> list[int]:
@@ -79,7 +79,7 @@ class ExcelSource(_Strict):
     download: Download | None = None
     engine: Literal["auto", "openpyxl", "calamine"] = Field(
         "auto", description="auto: the fast calamine reader when installed, else openpyxl/xlrd.")
-    sheets: Union[Literal["all"], list[Union[str, SheetSpec]]] = "all"
+    sheets: Literal["all"] | list[str | SheetSpec] = "all"
     header_rows: HeaderRows = Field(
         0, description="Default header row(s) for sheets without their own setting. Rows above are title lines.")
     na_values: list[str] = Field(
@@ -106,7 +106,7 @@ class GSheetSource(_Strict):
     type: Literal["gsheet"]
     name: str = Field(pattern=NAME_PATTERN, description="Prefix for the tables raw_<name>__<tab>.")
     url: str = Field(pattern=GSHEET_URL, description="The sheet's link, as copied from the browser.")
-    sheets: Union[Literal["all"], list[Union[str, SheetSpec]]] = "all"
+    sheets: Literal["all"] | list[str | SheetSpec] = "all"
     header_rows: HeaderRows = 0
     na_values: list[str] = Field(default_factory=list)
     cache_dir: Path = Field(Path("data/downloads"), description="Where the downloaded copy is kept.")
@@ -117,7 +117,7 @@ class GSheetSource(_Strict):
         return _as_header_list(v)
 
 
-Source = Annotated[Union[CsvSource, ExcelSource, GSheetSource], Field(discriminator="type")]
+Source = Annotated[CsvSource | ExcelSource | GSheetSource, Field(discriminator="type")]
 
 
 class ProfilingConfig(_Strict):
@@ -153,7 +153,7 @@ class Between(_Strict):
 
 class Allowed(_Strict):
     column: str
-    values: list[Union[str, float, int, bool]] = Field(min_length=1)
+    values: list[str | float | int | bool] = Field(min_length=1)
 
 
 class RowCount(_Strict):
@@ -227,7 +227,7 @@ GENERIC_CHECKS = ("table_not_empty", "no_duplicate_rows", "values_fit_type", "no
 
 class ValidationConfig(_Strict):
     rules: list[Rule] = Field(default_factory=list)
-    generic: dict[str, Union[Severity, Literal["off"]]] = Field(
+    generic: dict[str, Severity | Literal["off"]] = Field(
         default_factory=dict, description="Change the severity of a generic check, or switch it off.")
 
     @field_validator("generic", mode="before")
@@ -247,7 +247,7 @@ class ValidationConfig(_Strict):
 
 # ---------------------------------------------------------------- cleaning
 
-Scalar = Union[str, float, int, bool, None]
+Scalar = str | float | int | bool | None
 Reason = Annotated[str, Field(min_length=3, description="Why this change is made. Required: it goes into the cleaning log.")]
 
 
@@ -400,7 +400,7 @@ class DatasetConfig(_Strict):
         return sources
 
     @model_validator(mode="after")
-    def _default_output_dir(self) -> "DatasetConfig":
+    def _default_output_dir(self) -> DatasetConfig:
         if self.output_dir is None:
             self.output_dir = Path("outputs") / self.dataset
         return self

@@ -52,7 +52,7 @@ class CheckResult:
     examples: list = field(default_factory=list)
     description: str = ""
 
-    def settle(self, max_failing: int = 0) -> "CheckResult":
+    def settle(self, max_failing: int = 0) -> CheckResult:
         if self.status != "ERROR":
             self.status = self.severity.upper() if self.failing > max_failing else "PASS"
         return self
@@ -91,7 +91,7 @@ def _lit(value) -> str:
 def _rows(con, sql: str, limit: int) -> list[dict]:
     cur = con.execute(f"SELECT * FROM ({sql}) LIMIT {limit}")
     names = [d[0] for d in cur.description]
-    return [dict(zip(names, r)) for r in cur.fetchall()]
+    return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
 
 
 def _count(con, sql: str) -> int:
@@ -228,7 +228,7 @@ def run_rule(con, rule: Rule, target: Target, prof: dict, max_examples: int) -> 
                 vals = con.execute(f"SELECT {', '.join(ident(rc) for _, rc in raw_cols)} FROM {ident(target.raw)} "
                                    f"WHERE rowid + 1 = ?", [e["_row"]]).fetchall()
                 vals = vals[0] if vals else [None] * len(raw_cols)
-                raw_examples.append({"_row": e["_row"], **{f"raw {c}": v for (c, _), v in zip(raw_cols, vals)}})
+                raw_examples.append({"_row": e["_row"], **{f"raw {c}": v for (c, _), v in zip(raw_cols, vals, strict=True)}})
             r.examples = raw_examples
         r.detail = f"{r.failing} row(s) missing a value or holding one that is not a valid {', '.join(rule.not_null)}"
 

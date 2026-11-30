@@ -261,7 +261,8 @@ def test_text_columns_keep_codes_as_text(tmp_path):
 def test_text_columns_unknown_column_is_an_error(tmp_path):
     import yaml as _y
     p = setup(tmp_path)
-    cfg = _y.safe_load(p.read_text(encoding="utf-8")); cfg["text_columns"] = {"prices": ["invoce"]}
+    cfg = _y.safe_load(p.read_text(encoding="utf-8"))
+    cfg["text_columns"] = {"prices": ["invoce"]}
     p.write_text(_y.safe_dump(cfg), encoding="utf-8")
     with pytest.raises(ValueError, match="no column"):
         run(p)
