@@ -6,7 +6,7 @@ add its config model in config.py, and register it here. No other layer changes.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import duckdb
 

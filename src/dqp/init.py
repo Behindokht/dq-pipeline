@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-from dataclasses import dataclass, field
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import duckdb
@@ -80,7 +80,7 @@ def detect_csv(path: Path) -> dict:
     different number of fields does not change the outcome."""
     enc = _encoding(path)
     with open(path, encoding=enc, errors="replace", newline="") as f:
-        physical = [ln.rstrip("\r\n") for _, ln in zip(range(400), f)]
+        physical = [ln.rstrip("\r\n") for _, ln in zip(range(400), f, strict=False)]   # at most 400 lines
     lines, open_record = [], None
     for ln in physical:                       # a quoted cell may hold a line break: one record, many lines
         if open_record is not None:
@@ -172,8 +172,8 @@ def detect_header_rows(grid: pd.DataFrame) -> tuple[list[int] | None, str]:
     mostly text; rows above that are added while they are text over several columns
     (group labels of a multi-row header). Single-cell rows are titles and stop the search."""
     kinds = [[_kind(v) for v in row] for row in grid.itertuples(index=False)]
-    lengths = [[len(str(v).strip()) for v, k in zip(row, kr) if k != "empty"]
-               for row, kr in zip(grid.itertuples(index=False), kinds)]
+    lengths = [[len(str(v).strip()) for v, k in zip(row, kr, strict=True) if k != "empty"]
+               for row, kr in zip(grid.itertuples(index=False), kinds, strict=True)]
     filled = [sum(k != "empty" for k in r) for r in kinds]
     width = max(filled, default=0)
     if width == 0:
@@ -374,15 +374,15 @@ def profile_source(source: dict, dataset: str, notes: list[str] | None = None) -
     con = duckdb.connect()
     try:
         loads = load_source(cfg.sources[0], con)
-        profiles = {l.table: profile_table(con, l.table, ProfileSettings()) for l in loads if l.table}
+        profiles = {ld.table: profile_table(con, ld.table, ProfileSettings()) for ld in loads if ld.table}
         for t, prof in profiles.items():
             _footer_facts(con, t, prof)
     finally:
         con.close()
     if notes is not None:
-        notes += [f"{l.table}: {l.rows:,} rows x {l.columns} columns" for l in loads if l.table]
-        notes += [f"{l.table}: the file has a header but no data rows; nothing to check until rows are added"
-                  for l in loads if l.table and l.rows == 0]
+        notes += [f"{ld.table}: {ld.rows:,} rows x {ld.columns} columns" for ld in loads if ld.table]
+        notes += [f"{ld.table}: the file has a header but no data rows; nothing to check until rows are added"
+                  for ld in loads if ld.table and ld.rows == 0]
     return profiles
 
 
@@ -398,7 +398,7 @@ def _footer_facts(con, table: str, prof: dict) -> None:
     sel = ", ".join(f"COUNT(*) FILTER (WHERE {ident(c)} IS NULL OR trim({ident(c)}) = '')" for c in cols)
     counts = con.execute(f"SELECT {sel} FROM {ident(table)} WHERE rowid + 1 IN ({', '.join(map(str, rows))})"
                          ).fetchall()[0]
-    prof["footer"] = {"column": col, "rows": rows, "nulls": dict(zip(cols, counts)),
+    prof["footer"] = {"column": col, "rows": rows, "nulls": dict(zip(cols, counts, strict=True)),
                       "nonconforming": {c: sum(e["row"] in rows for e in p.get("nonconforming_examples", []))
                                         for c, p in prof["columns_profile"].items()}}
 
@@ -513,7 +513,8 @@ def _render(an: Analysis) -> str:
         yaml.safe_dump({"sources": [an.source]}, sort_keys=False, allow_unicode=True).rstrip(),
         "",
     ]
-    by = lambda sec: [s for s in an.suggestions if s.section == sec]
+    def by(sec: str) -> list[Suggestion]:
+        return [s for s in an.suggestions if s.section == sec]
 
     if by("text_columns"):
         out.append("# IDs and codes that look numeric; keep them as text so 001 and C123 are not judged as numbers:")

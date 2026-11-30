@@ -19,8 +19,8 @@ from dqp.config import ExcelSource, slugify
 from dqp.connectors.base import (
     LoadResult,
     describe_table,
-    file_sha256,
     ensure_file,
+    file_sha256,
     unique_column_names,
     write_frame_as_text,
 )
@@ -83,8 +83,8 @@ def load_excel(source: ExcelSource, con: duckdb.DuckDBPyConnection) -> list[Load
     for spec in specs:
         header_rows = spec.header_rows if spec.header_rows is not None else source.header_rows
         header_rows = [header_rows] if isinstance(header_rows, int) else header_rows
-        base = dict(source_name=source.name, source_type="excel", location=str(path),
-                    sheet=spec.sheet, sha256=digest)
+        base = {"source_name": source.name, "source_type": "excel", "location": str(path),
+                "sheet": spec.sheet, "sha256": digest}
 
         grid = pd.read_excel(book, sheet_name=spec.sheet, header=None, dtype=object, na_values=na,
                              keep_default_na=True)

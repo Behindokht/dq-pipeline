@@ -146,12 +146,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         print(f"[{log['status']}] {log['dataset']}  run {log['run_id']}  -> {log['db_path']}")
-        for l in log["loads"]:
-            if l["status"] == "skipped":
-                print(f"  [skipped] sheet {l['sheet']!r}: {'; '.join(l['notes'])}")
+        for ld in log["loads"]:
+            if ld["status"] == "skipped":
+                print(f"  [skipped] sheet {ld['sheet']!r}: {'; '.join(ld['notes'])}")
                 continue
-            print(f"  {l['table']:<48} {l['rows']:>9,} rows x {l['columns']:>3} cols")
-            for note in l["notes"]:
+            print(f"  {ld['table']:<48} {ld['rows']:>9,} rows x {ld['columns']:>3} cols")
+            for note in ld["notes"]:
                 print(f"      - {note}")
         if args.verbose and log.get("highlights"):
             print("  profile highlights:")

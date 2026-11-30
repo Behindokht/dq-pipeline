@@ -38,9 +38,9 @@ from dqp.gui.helpers import is_number, parse_rows, portable, rule_label
 from dqp.init import Analysis, Suggestion, analyse, profile_source, suggest
 from dqp.pipeline import run
 from dqp.preview import KINDS, RulePreview
+from dqp.profiling.highlights import build_highlights
 from dqp.sql import ident_if_needed as sql_name
 from dqp.sql import text as sql_text
-from dqp.profiling.highlights import build_highlights
 
 HERE = Path(__file__).parent
 EXAMPLE = HERE / "examples" / "shop_orders.csv"
@@ -117,7 +117,7 @@ def preview(an: Analysis, rows: int = 12) -> dict:
     con = duckdb.connect()
     try:
         loads = load_source(cfg.sources[0], con)
-        return {l.table: con.execute(f'SELECT * FROM "{l.table}" LIMIT {rows}').df() for l in loads if l.table}
+        return {ld.table: con.execute(f'SELECT * FROM "{ld.table}" LIMIT {rows}').df() for ld in loads if ld.table}
     finally:
         con.close()
 
@@ -531,7 +531,7 @@ def step_rules(an: Analysis) -> None:
 
 def rule_preview(an: Analysis) -> RulePreview | None:
     """The cleaned data in memory, built once per choice of cleaning steps, for trying rules."""
-    acc, missing = accepted(an)
+    acc, _missing = accepted(an)
     cfg = an.config([s for s in acc if s.section != "rules"])
     cfg["sources"] = [local_source(an)]
     key = yaml.safe_dump(cfg, sort_keys=True)
@@ -697,7 +697,7 @@ def show_tables(db: Path, rows: int = 200) -> None:
         st.markdown("### The data")
         tabs = st.tabs([f"clean · {n.removeprefix('stg_')}" for n in clean]
                        + [f"set aside · {n.removeprefix('rejected_')}" for n in rejected])
-        for tab, n in zip(tabs, clean + rejected):
+        for tab, n in zip(tabs, clean + rejected, strict=True):
             df = con.execute(f'SELECT * FROM "{n}" LIMIT {rows}').df()
             total = con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]
             with tab:

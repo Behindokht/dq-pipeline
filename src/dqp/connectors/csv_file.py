@@ -11,8 +11,8 @@ from __future__ import annotations
 import duckdb
 
 from dqp.config import CsvSource
-from dqp.sql import ident
 from dqp.connectors.base import LoadResult, describe_table, ensure_file, file_sha256
+from dqp.sql import ident
 
 
 class CsvLoadError(ValueError):

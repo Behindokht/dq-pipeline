@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("streamlit")
-from streamlit.testing.v1 import AppTest  # noqa: E402
+from streamlit.testing.v1 import AppTest
 
-from dqp.gui.helpers import portable  # noqa: E402
-from dqp.pipeline import run  # noqa: E402
+from dqp.gui.helpers import portable
+from dqp.pipeline import run
 
 APP = Path(__file__).resolve().parents[1] / "src" / "dqp" / "gui" / "app.py"
 

@@ -134,6 +134,7 @@ def test_snapshot_refuses_a_report_with_values(tmp_path, capsys):
 
 def test_snapshot_of_quality_only_report_goes_on_the_site(tmp_path):
     import json
+
     from dqp.cli import main
     out_dir = Path(run(setup(tmp_path, show_values=False))["db_path"]).parent
     snap = tmp_path / "snap"

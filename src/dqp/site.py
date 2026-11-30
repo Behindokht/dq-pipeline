@@ -52,7 +52,7 @@ def _e(v) -> str:
 
 def _card(slug: str, log: dict, facts: dict) -> str:
     st = log["validation"]["stages"]
-    loads = [l for l in log["loads"] if l["table"]]
+    loads = [ld for ld in log["loads"] if ld["table"]]
     desc = facts.get("dataset.description", {}).get("value", "")
     if len(desc) > 220:
         desc = desc[:217].rsplit(" ", 1)[0] + "…"
@@ -68,7 +68,7 @@ def _card(slug: str, log: dict, facts: dict) -> str:
   <div class="route"><span class="small muted">on arrival</span>{pill(st['raw']['status'])}
     <span class="muted" aria-hidden="true">→</span><span class="small muted">after cleaning</span>{pill(st['staging']['status'])}</div>
   <dl>
-    <dt>Rows loaded</dt><dd>{sum(l['rows'] for l in loads):,} in {len(loads)} table(s)</dd>
+    <dt>Rows loaded</dt><dd>{sum(ld['rows'] for ld in loads):,} in {len(loads)} table(s)</dd>
     <dt>Checks after cleaning</dt><dd>{sum(final.values())}, {attention} need attention</dd>
     <dt>Rows set aside</dt><dd>{rejected}</dd>
     <dt>Summary written by</dt><dd>{by}</dd>
@@ -164,10 +164,10 @@ def make_snapshot(run_dir: str | Path, out: str | Path) -> Path:
     keep = ("run_id", "dataset", "config_sha256", "dqp_version", "started_at", "finished_at", "status",
             "validation", "cleaning", "summary")
     slim = {k: log[k] for k in keep if k in log}
-    slim["loads"] = [{k: l[k] for k in ("table", "location", "sheet", "rows", "columns", "status")}
-                     for l in log["loads"]]
-    for l in slim["loads"]:
-        l["location"] = Path(l["location"]).name
+    slim["loads"] = [{k: ld[k] for k in ("table", "location", "sheet", "rows", "columns", "status")}
+                     for ld in log["loads"]]
+    for ld in slim["loads"]:
+        ld["location"] = Path(ld["location"]).name
     slim["snapshot"] = True
     (out / "run_log.json").write_text(json.dumps(slim, indent=2), encoding="utf-8")
     return out

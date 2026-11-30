@@ -40,7 +40,7 @@ def test_dutch_csv_semicolon_and_footer(tmp_path):
     f = tmp_path / "verkoop.csv"
     rows = "".join(f"{d:02d}-01-2024;{d},50;klant {d}\n" for d in range(1, 21))
     f.write_text("Datum;Bedrag;Klant ID\n" + rows + "Bron: kassa\n", encoding="utf-8")
-    text, notes = build_config(f)
+    text, _ = build_config(f)
     cfg = yaml.safe_load(text)
     assert cfg["sources"][0] | {"path": None} == {"name": "verkoop", "type": "csv", "path": None,
                                                   "delimiter": ";", "header": True, "encoding": "utf-8"}

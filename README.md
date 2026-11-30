@@ -1,6 +1,10 @@
 # dq-pipeline
 
 [![pipeline](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
+[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fbehindokht.github.io%2Fdq-pipeline%2Fbadges%2Fcoverage-badge.json)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
+![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
+![Linux, Windows, macOS](https://img.shields.io/badge/tested%20on-Linux%20%7C%20Windows%20%7C%20macOS-blue)
+[![ruff](https://img.shields.io/badge/lint-ruff-261230)](https://docs.astral.sh/ruff/)
 
 **Live reports:** https://behindokht.github.io/dq-pipeline/
 
@@ -378,6 +382,10 @@ dqp run configs/copper.yaml            # add --strict in CI, -v for profile high
 pytest
 ```
 
+Working on the code: `pre-commit install` once, and every commit is checked with the same ruff
+version and rules as CI (`pyproject.toml`), plus a guard that keeps the licensed thesis data out.
+CI also fails when test coverage drops below 90% (`pytest --cov`; it is about 92%, the GUI included).
+
 ## Adding a dataset
 
 ```yaml
@@ -492,4 +500,3 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   AppTest and by hand in Chromium, not yet in Safari or Firefox.
 - **SQL in `sql: >` blocks** is folded onto one line by YAML, so a `--` comment would swallow the rest
   of the query; the config rejects that with a message. Use `#` comments outside the SQL.
-

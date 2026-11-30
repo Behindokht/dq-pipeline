@@ -19,8 +19,8 @@ from datetime import date
 from html import escape
 from importlib import resources
 
-from dqp.sql import ident
 from dqp.report.charts import coverage_chart, line_chart, stage_bar
+from dqp.sql import ident
 
 FONTS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&"
          "family=Inter+Tight:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap")
@@ -85,8 +85,8 @@ def _fmt_example(ex: dict) -> str:
 # ---------------------------------------------------------------- sections
 
 def _header(config, log: dict) -> str:
-    loads = [l for l in log["loads"] if l["table"]]
-    files = sorted({l["location"] if l["source_type"] == "gsheet" else l["location"].split("/")[-1] for l in loads})
+    loads = [ld for ld in log["loads"] if ld["table"]]
+    files = sorted({ld["location"] if ld["source_type"] == "gsheet" else ld["location"].split("/")[-1] for ld in loads})
     started = log["started_at"].replace("T", " ").replace("+00:00", " UTC")
     desc = f'<p class="muted" style="max-width:70ch">{e(" ".join(config.description.split()))}</p>' \
         if config.description else ""
@@ -99,7 +99,7 @@ def _header(config, log: dict) -> str:
     <span>Run <b class="mono">{e(log['run_id'])}</b></span>
     <span><b>{e(started)}</b></span>
     <span><b>{len(loads)}</b> table(s) from <b>{len(files)}</b> file(s)</span>
-    <span><b>{sum(l['rows'] for l in loads):,}</b> rows loaded</span>
+    <span><b>{sum(ld['rows'] for ld in loads):,}</b> rows loaded</span>
   </div>
   <nav class="jump" aria-label="Sections">
     <a href="#summary">Summary</a><a href="#checks">Checks</a><a href="#cleaning">Cleaning</a>
@@ -304,7 +304,9 @@ def _numbers(con, facts, stg_profiles: dict, report_cfg) -> str:
         if rows and (not pts or pts[-1][0] != rows[-1][0]):
             pts.append((rows[-1][0], float(rows[-1][1])))
         from dqp.summary.checker import fmt
-        val = lambda k: fmt(f[f"{base}.{k}"].value, f[f"{base}.{k}"].kind) if f"{base}.{k}" in f else "n/a"  # noqa: E731
+
+        def val(k: str, base: str = base) -> str:
+            return fmt(f[f"{base}.{k}"].value, f[f"{base}.{k}"].kind) if f"{base}.{k}" in f else "n/a"
         change = (f'<dt>Change over the year</dt><dd>{e(val("change_1y_pct"))} since {e(val("change_1y_from"))}</dd>'
                   if f"{base}.change_1y_pct" in f else "")
         cards.append(f"""
@@ -352,10 +354,10 @@ def _source_cell(load: dict) -> str:
 
 def _lineage(log: dict) -> str:
     rows = "".join(
-        f'<tr><td class="mono small">{e(l["table"])}</td><td class="small">{_source_cell(l)}'
-        f'{(" · sheet " + e(l["sheet"])) if l["sheet"] else ""}</td><td class="num">{l["rows"]:,}</td>'
-        f'<td class="mono small">{e((l["sha256"] or "")[:12])}</td><td class="small muted">{e("; ".join(l["notes"]))}</td></tr>'
-        for l in log["loads"] if l["table"])
+        f'<tr><td class="mono small">{e(ld["table"])}</td><td class="small">{_source_cell(ld)}'
+        f'{(" · sheet " + e(ld["sheet"])) if ld["sheet"] else ""}</td><td class="num">{ld["rows"]:,}</td>'
+        f'<td class="mono small">{e((ld["sha256"] or "")[:12])}</td><td class="small muted">{e("; ".join(ld["notes"]))}</td></tr>'
+        for ld in log["loads"] if ld["table"])
     return f"""
 <section id="lineage">
   <div class="section-head"><h2>Lineage</h2><span class="muted small">which file each table came from</span></div>

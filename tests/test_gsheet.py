@@ -75,7 +75,7 @@ def test_export_links(url, link):
 def test_every_tab_becomes_a_table(tmp_path, fake_google):
     fake_google(workbook_bytes())
     log = run(cfg_file(tmp_path, sheets=["Deals", {"sheet": "Owners", "header_rows": 2}]))
-    loads = {l["table"]: l for l in log["loads"]}
+    loads = {ld["table"]: ld for ld in log["loads"]}
     assert set(loads) == {"raw_crm__deals", "raw_crm__owners"}
     assert loads["raw_crm__deals"]["rows"] == 3 and loads["raw_crm__owners"]["rows"] == 3
     assert loads["raw_crm__deals"]["source_type"] == "gsheet" and loads["raw_crm__deals"]["location"] == URL

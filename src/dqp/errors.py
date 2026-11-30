@@ -83,7 +83,7 @@ def _sentence(exc: BaseException) -> str:
         return (first[0].upper() + first[1:] if first else "A file was not found") + "."
     if isinstance(exc, MemoryError) or "Out of Memory" in msg:
         return "There was not enough memory for this data. Close other programs or try a smaller file."
-    if type(exc).__module__.startswith("duckdb") or name.endswith("Exception") and "Error:" in first:
+    if type(exc).__module__.startswith("duckdb") or (name.endswith("Exception") and "Error:" in first):
         return f"The database could not run a query: {sql_problem(first)}."
     return (f"Something unexpected went wrong ({name}: {first[:200]}). This is probably a bug in dqp; "
             "the details below help to report it.")

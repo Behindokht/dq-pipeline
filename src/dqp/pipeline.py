@@ -44,8 +44,8 @@ from dqp.cleaning import CleaningError, build_mart, build_staging, table_coverag
 from dqp.config import load_config
 from dqp.connectors import load_source
 from dqp.profiling import ProfileSettings, build_highlights, profile_table
-from dqp.sql import ident
 from dqp.report import build_report
+from dqp.sql import ident
 from dqp.summary import build_facts, identifiers_of, make_client, write_summary
 from dqp.validation import Target, create_typed_view, run_validation, typed_name
 
@@ -93,7 +93,7 @@ def run(config_path: str | Path, llm_client=None) -> dict:
         with _Timer() as tm:
             for source in config.sources:
                 log["loads"].extend(r.to_dict() for r in load_source(source, con))
-        raw_tables = [l["table"] for l in log["loads"] if l["table"]]
+        raw_tables = [ld["table"] for ld in log["loads"] if ld["table"]]
         log["steps"].append({"step": "input", "status": "done", "seconds": tm.seconds, "tables": raw_tables})
 
         # 2 profiling of the raw data
@@ -256,7 +256,7 @@ def _clean(con, config, raw_tables: list[str]) -> dict:
         log.extend(info.pop("log"))
         tables[info["staging_table"]] = info
     marts = [build_mart(con, m.name, m.sql) for m in config.marts]
-    for m, spec in zip(marts, config.marts):
+    for m, spec in zip(marts, config.marts, strict=True):
         n = con.execute(f"SELECT COUNT(*) FROM {ident(m)}").fetchall()[0][0]
         log.append({"table": m, "step": 0, "action": "build_mart", "reason": spec.description or "mart from SQL",
                     "rows_before": None, "rows_after": n, "rows_removed": 0, "values_changed": 0,
@@ -403,10 +403,10 @@ def _write_metadata(con: duckdb.DuckDBPyConnection, log: dict) -> None:
         [log["run_id"], log["dataset"], log["config_sha256"], log["dqp_version"],
          log["started_at"], log["finished_at"], log["status"], log.get("error")],
     )
-    for l in log["loads"]:
+    for ld in log["loads"]:
         con.execute(
             "INSERT INTO _dqp_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [log["run_id"], l["table"], l["source_name"], l["source_type"],
-             l["location"], l["sheet"], l["rows"], l["columns"], l["sha256"],
-             l["status"], "; ".join(l["notes"])],
+            [log["run_id"], ld["table"], ld["source_name"], ld["source_type"],
+             ld["location"], ld["sheet"], ld["rows"], ld["columns"], ld["sha256"],
+             ld["status"], "; ".join(ld["notes"])],
         )

@@ -79,11 +79,11 @@ def build_facts(con, config, log: dict, checks: dict, cleaning: dict, coverage: 
     fp.add("dataset.name", config.dataset, "text", "dataset name")
     if config.description:
         fp.add("dataset.description", " ".join(config.description.split()), "text", "dataset description")
-    loaded = [l for l in log["loads"] if l["table"]]
+    loaded = [ld for ld in log["loads"] if ld["table"]]
     fp.add("dataset.tables", len(loaded), "number", "tables loaded from the sources")
-    fp.add("dataset.raw_rows", sum(l["rows"] for l in loaded), "number", "rows loaded in total")
-    fp.add("dataset.sources", ", ".join(sorted({"a Google Sheet" if l["source_type"] == "gsheet"
-                                                else l["location"].split("/")[-1] for l in loaded})), "text",
+    fp.add("dataset.raw_rows", sum(ld["rows"] for ld in loaded), "number", "rows loaded in total")
+    fp.add("dataset.sources", ", ".join(sorted({"a Google Sheet" if ld["source_type"] == "gsheet"
+                                                else ld["location"].split("/")[-1] for ld in loaded})), "text",
            "source files")
 
     for stage, label in (("raw", "arrival"), ("staging", "final")):

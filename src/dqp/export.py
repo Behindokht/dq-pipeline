@@ -155,7 +155,7 @@ def _to_excel(con, names: list[str], target: Path, keep_row_numbers: bool) -> li
         raise ExportError(f"{', '.join(too_big)}: more rows than an Excel sheet can hold "
                           f"({EXCEL_MAX_ROWS:,} plus the header); export as csv or parquet instead")
     with pd.ExcelWriter(target, engine="openpyxl") as xw:
-        for t, sheet in zip(names, _sheet_names(names)):
+        for t, sheet in zip(names, _sheet_names(names), strict=True):
             df = con.execute(f"SELECT {_columns(con, t, keep_row_numbers)} FROM {ident(t)}").df()
             df.to_excel(xw, sheet_name=sheet, index=False)
             files.append({"table": t, "file": f"{target.name} [{sheet}]", "rows": len(df),

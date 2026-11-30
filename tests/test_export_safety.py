@@ -72,12 +72,12 @@ def test_cli_says_when_cells_look_like_formulas(tmp_path, capsys):
 def test_sheet_names_follow_excel_rules():
     names = ["stg_" + "x" * 40] * 12 + ["mart_a/b:c?", "History"]
     sheets = _sheet_names(names)
-    assert all(len(s) <= 31 for s in sheets) and len(set(s.lower() for s in sheets)) == len(sheets)
+    assert all(len(s) <= 31 for s in sheets) and len({s.lower() for s in sheets}) == len(sheets)
     assert sheets[-2] == "mart_a_b_c_" and sheets[-1] == "History_"   # "History" is reserved by Excel
 
 
 def test_too_many_rows_for_excel_is_said(tmp_path, monkeypatch):
     import dqp.export
     monkeypatch.setattr(dqp.export, "EXCEL_MAX_ROWS", 3)
-    with pytest.raises(ExportError, match="more rows than an Excel sheet can hold.*csv or parquet"):
+    with pytest.raises(ExportError, match=r"more rows than an Excel sheet can hold.*csv or parquet"):
         export_run(finished(tmp_path), "xlsx", out=tmp_path / "x", allow_failed=True)
