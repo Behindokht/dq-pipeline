@@ -76,7 +76,7 @@ Loaded {{dataset.raw_rows}} rows. On arrival validation {{arrival.status}}; afte
 
 
 def summary_json(log) -> dict:
-    return json.loads((Path(log["db_path"]).parent / "summary.json").read_text())
+    return json.loads((Path(log["db_path"]).parent / "summary.json").read_text(encoding="utf-8"))
 
 
 # ---------- the honest path ----------
@@ -167,9 +167,9 @@ def test_template_without_cleaning_or_problems(tmp_path):
 def test_outputs_written(tmp_path):
     log = run(setup(tmp_path))
     out = Path(log["db_path"]).parent
-    md = (out / "summary.md").read_text()
+    md = (out / "summary.md").read_text(encoding="utf-8")
     assert md.startswith("# Data quality report: prices") and "none was typed by the writer" in md
-    facts = json.loads((out / "facts.json").read_text())["facts"]
+    facts = json.loads((out / "facts.json").read_text(encoding="utf-8"))["facts"]
     assert facts["final.status"]["value"] == "passed with warnings"     # the two missing months
     assert facts["clean1.rows_removed"]["required"] is True
 
@@ -274,7 +274,7 @@ def test_checker_accepts_numbers_in_their_role():
 def test_failures_beyond_the_listed_ones_must_still_be_mentioned(tmp_path):
     rules = [{"table": "prices", "name": f"rule {i}", "expr": "price < 0"} for i in range(30)]
     log = run(setup(tmp_path, rules=rules))
-    facts = json.loads((Path(log["db_path"]).parent / "facts.json").read_text())["facts"]
+    facts = json.loads((Path(log["db_path"]).parent / "facts.json").read_text(encoding="utf-8"))["facts"]
     assert facts["checks.not_listed"]["required"] is True
     assert facts["final.fail"]["value"] == 30 and facts["final.fail"]["required"] is True
     assert "more flagged check(s) are listed in validation.json" in log["summary_text"]

@@ -36,7 +36,7 @@ def test_csv_export_of_cleaned_tables(tmp_path):
     assert list(stg.columns) == ["month", "price"]                  # no _row by default
     assert len(stg) == 3                                            # footer and duplicate removed
     assert (out / "export" / "mart_monthly.csv").exists()
-    m = json.loads((out / "export" / "export_manifest.json").read_text())
+    m = json.loads((out / "export" / "export_manifest.json").read_text(encoding="utf-8"))
     assert m["validation_after_cleaning"] == "passed" and {f["table"] for f in m["files"]} == {"stg_prices", "mart_monthly"}
 
 
@@ -63,7 +63,7 @@ def test_failed_validation_is_not_exported_without_permission(tmp_path, capsys):
     assert "validation after cleaning failed" in capsys.readouterr().err
     assert not (out / "export").exists()
     assert main(["export", str(out), "--allow-failed"]) == 0
-    m = json.loads((out / "export" / "export_manifest.json").read_text())
+    m = json.loads((out / "export" / "export_manifest.json").read_text(encoding="utf-8"))
     assert m["exported_despite_failure"] is True
 
 

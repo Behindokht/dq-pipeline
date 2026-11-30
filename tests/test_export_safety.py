@@ -60,7 +60,7 @@ def test_csv_escape_formulas_on_request(tmp_path, capsys):
         rows = list(csv.DictReader(f))
     assert [r["note"] for r in rows][:5] == ["'" + v for v in RISKY]
     assert rows[5]["note"] == "plain" and rows[0]["amount"] == "10"   # numbers are never touched
-    assert json.loads((tmp_path / "e" / "export_manifest.json").read_text())["formulas_escaped"] is True
+    assert json.loads((tmp_path / "e" / "export_manifest.json").read_text(encoding="utf-8"))["formulas_escaped"] is True
 
 
 def test_cli_says_when_cells_look_like_formulas(tmp_path, capsys):

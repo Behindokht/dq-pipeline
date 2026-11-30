@@ -73,7 +73,7 @@ def test_missing_file_fails_and_is_logged(tmp_path):
         {"name": "a", "type": "csv", "path": str(tmp_path / "nope.csv")}]})
     with pytest.raises(FileNotFoundError):
         run(p)
-    log = json.loads((tmp_path / "out" / "run_log.json").read_text())
+    log = json.loads((tmp_path / "out" / "run_log.json").read_text(encoding="utf-8"))
     assert log["status"] == "failed"
     assert "nope.csv" in log["error"]
 
@@ -148,10 +148,10 @@ def test_rerun_replaces_tables_and_keeps_history(tmp_path):
 def test_copper_config_runs_end_to_end(tmp_path, monkeypatch):
     repo = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(repo)
-    cfg_dict = yaml.safe_load((repo / "configs" / "copper.yaml").read_text())
+    cfg_dict = yaml.safe_load((repo / "configs" / "copper.yaml").read_text(encoding="utf-8"))
     cfg_dict["output_dir"] = str(tmp_path / "copper")
     p = tmp_path / "copper.yaml"
-    p.write_text(yaml.safe_dump(cfg_dict))
+    p.write_text(yaml.safe_dump(cfg_dict), encoding="utf-8")
 
     log = run(p)
     load = log["loads"][0]
