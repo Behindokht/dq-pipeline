@@ -1,0 +1,116 @@
+"""Step 1: choose the data (upload, Google Sheets link, the example) or run saved settings again."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import streamlit as st
+import yaml
+from pydantic import ValidationError
+
+from dqp import pipeline  # pipeline.run, looked up at call time (tests replace it)
+from dqp.config import DatasetConfig, slugify
+from dqp.gui.common import EXAMPLE, reset, show_error, ss, work_dir
+from dqp.init import Analysis, analyse
+
+
+def step_data() -> None:
+    st.markdown("## Your data")
+    st.markdown("A CSV or Excel file, or a Google Sheet. Everything runs on this computer.")
+    how = st.radio("Where is the data?", ["Upload a file", "Google Sheets link", "Try the example",
+                                          "Saved settings"],
+                   horizontal=True, key="how", label_visibility="collapsed")
+    src = None
+    if how == "Saved settings":
+        return saved_settings()
+    if how == "Upload a file":
+        f = st.file_uploader("CSV or Excel file", type=["csv", "txt", "tsv", "xlsx", "xlsm", "xls"], key="upload")
+        if f is not None:
+            target = work_dir() / "input" / Path(f.name).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(f.getvalue())
+            src = target
+    elif how == "Google Sheets link":
+        url = st.text_input("Link to the sheet", key="url",
+                            placeholder="https://docs.google.com/spreadsheets/d/…/edit")
+        st.caption("Share the sheet as “Anyone with the link can view” first. Every tab becomes a table.")
+        src = url.strip() or None
+    else:
+        st.markdown(f"`{EXAMPLE.name}`: four weeks of orders from a small shop, exported from the till. "
+                    "It has the usual problems: a note under the data, double scans, codes that look like "
+                    "numbers and stray spaces.")
+        target = work_dir() / "input" / EXAMPLE.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(EXAMPLE, target)
+        src = target
+    name = st.text_input("Dataset name (optional)", key="name", placeholder="e.g. shop_orders",
+                         help="Used for file and table names: lower case letters, digits and _.")
+    if st.button("Analyse", type="primary", disabled=src is None, key="analyse"):
+        with st.spinner("Reading the data and looking for problems…"):
+            try:
+                an = analyse(src, slugify(name) if name.strip() else None, download_dir=work_dir() / "downloads")
+            except Exception as exc:          # anything: a person sees a sentence, not a traceback
+                show_error(exc)
+                return
+        keep = {k: ss[k] for k in ("how", "url", "name") if k in ss}
+        reset()
+        ss.update(keep)
+        ss.an, ss.step = an, 1
+        st.rerun()
+
+
+def saved_settings() -> None:
+    """Run the same checks again on new data, with a settings file downloaded earlier."""
+    st.markdown("The settings file you downloaded after an earlier run, and this month's data file. "
+                "The same cleaning and rules are applied; nothing is suggested or changed.")
+    f = st.file_uploader("Settings (YAML)", type=["yaml", "yml"], key="saved_yaml")
+    if f is None:
+        return
+    try:
+        cfg = yaml.safe_load(f.getvalue().decode("utf-8"))
+        DatasetConfig.model_validate({**cfg, "output_dir": "x"})
+    except (yaml.YAMLError, ValidationError, AttributeError, TypeError) as exc:
+        st.error(f"This is not a settings file dqp can use: {exc}")
+        return
+    files = [s for s in cfg["sources"] if s["type"] in ("csv", "excel") and not s.get("download")]
+    data = {}
+    if files:
+        names = ", ".join(Path(s["path"]).name for s in files)
+        ups = st.file_uploader(f"Data file(s): {names}", type=["csv", "txt", "tsv", "xlsx", "xlsm", "xls"],
+                               accept_multiple_files=True, key="saved_data")
+        for u in ups or []:
+            target = work_dir() / "input" / Path(u.name).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(u.getvalue())
+            data[target.name] = target
+        if len(files) == 1 and len(data) == 1:          # one source: the file name may differ (new month)
+            data = {Path(files[0]["path"]).name: next(iter(data.values()))}
+    missing = [Path(s["path"]).name for s in files if Path(s["path"]).name not in data]
+    if st.button("Run with these settings", type="primary", disabled=bool(missing), key="saved_run"):
+        for s in cfg["sources"]:
+            if s in files:
+                s["path"] = str(data[Path(s["path"]).name])
+            elif s["type"] in ("csv", "excel"):              # downloaded by the pipeline itself
+                s["path"] = str(work_dir() / "downloads" / Path(s["path"]).name)
+            elif s["type"] == "gsheet":
+                s["cache_dir"] = str(work_dir() / "downloads")
+        cfg["output_dir"] = str(work_dir() / "outputs" / cfg["dataset"])
+        path = work_dir() / f"{cfg['dataset']}.yaml"
+        path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        with st.spinner("Profiling, cleaning and checking…"):
+            try:
+                log = pipeline.run(path)
+            except Exception as exc:
+                show_error(exc, "The run stopped.")
+                return
+        src = cfg["sources"][0]
+        label = "the Google Sheet" if src["type"] == "gsheet" else Path(src["path"]).name
+        an = Analysis(cfg["dataset"], src, Path(src.get("path", "")), label, [], {})
+        keep = {k: ss[k] for k in ("how",) if k in ss}
+        reset()
+        ss.update(keep)
+        ss.an, ss.saved, ss.result, ss.result_cfg, ss.step = an, f.name, log, cfg, 4
+        st.rerun()
+    if missing:
+        st.caption("Waiting for: " + ", ".join(missing))
