@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from html import escape as e
 
 import streamlit as st
@@ -54,12 +55,15 @@ def step_layout(an: Analysis) -> None:
                 try:
                     an.source = new
                     with st.spinner("Reading again…"):
-                        an.profiles = profile_source(local_source(an), an.dataset)
+                        an.profiles = profile_source(local_source(an), an.dataset, date_order=an.date_order)
                         an.suggestions, an.final_names = suggest(an.profiles)
                     ss.pop("preview", None)
                     st.rerun()
                 except Exception as exc:
                     show_error(exc)
+
+    if an.ambiguous_dates:
+        ask_date_order(an)
 
     if "preview" not in ss:
         ss.preview = preview(an)
@@ -77,4 +81,27 @@ def step_layout(an: Analysis) -> None:
             st.markdown("**What stands out**")
             st.markdown("".join(f"<div class='dqp-hl {h['level']}'>{e(h['text'])}</div>" for h in hl[:12]),
                         unsafe_allow_html=True)
-    nav()
+    nav(bool(an.date_order or not an.ambiguous_dates),
+        why="Still needed: how the dates are written (day first or month first)")
+
+
+def ask_date_order(an: Analysis) -> None:
+    """Dates like 01/02/2026 with no day above 12: the person says how they are meant.
+    Profiles and suggestions are worked out again with the answer."""
+    ex = an.date_example() or "01/02/2026"
+    day, month, year = (int(x) for x in ex.replace(".", "/").replace("-", "/").split("/"))
+    readings = {"day_first": dt.date(year, month, day), "month_first": dt.date(year, day, month)}
+    st.markdown("### How are the dates written?")
+    st.markdown(f"In {', '.join(an.ambiguous_dates)}, no day is above 12, so the values do not say whether "
+                f"<b>{e(ex)}</b> is day/month or month/day.", unsafe_allow_html=True)
+    choice = st.radio("It is", list(readings), index=None if an.date_order is None else list(readings).index(an.date_order),
+                      key="date_order", horizontal=True,
+                      format_func=lambda k: f"{readings[k].day} {readings[k]:%B %Y}"
+                      + ("  (day first)" if k == "day_first" else "  (month first)"))
+    if choice and choice != an.date_order:
+        an.date_order = choice
+        with st.spinner("Reading the dates again…"):
+            an.profiles = profile_source(local_source(an), an.dataset, date_order=choice)
+            an.suggestions, an.final_names = suggest(an.profiles)
+        ss.pop("preview", None)
+        st.rerun()

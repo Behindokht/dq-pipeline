@@ -46,6 +46,20 @@ class Analysis:
     profiles: dict               # raw table -> profile
     suggestions: list[Suggestion] = field(default_factory=list)
     final_names: dict = field(default_factory=dict)   # raw table -> {column: name after suggested cleaning}
+    date_order: str | None = None                     # day_first | month_first, once a person said so
+
+    @property
+    def ambiguous_dates(self) -> list[str]:
+        """Date columns whose values do not tell day from month (01/02/2026, no day above 12)."""
+        return [f"{t.removeprefix('raw_')}.{c}" for t, p in self.profiles.items()
+                for c, cp in p["columns_profile"].items() if (cp.get("date") or {}).get("ambiguous_day_month")]
+
+    def date_example(self) -> str:
+        for p in self.profiles.values():
+            for cp in p["columns_profile"].values():
+                if (cp.get("date") or {}).get("ambiguous_day_month"):
+                    return str(cp["date"].get("example") or cp["date"]["min"])
+        return ""
 
     def config(self, accepted: list[Suggestion] | None = None, description: str | None = None) -> dict:
         """The config as a dict, with the given suggestions switched on."""
@@ -53,6 +67,8 @@ class Analysis:
         if description:
             cfg["description"] = description
         cfg["sources"] = [self.source]
+        if self.date_order or self.ambiguous_dates:
+            cfg["profiling"] = {"date_order": self.date_order or "?"}   # '?': not answered yet, does not load
         for s in accepted or []:
             if s.section == "text_columns":
                 cfg.setdefault("text_columns", {})[s.table] = list(s.config)
@@ -113,13 +129,15 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
     return an
 
 
-def profile_source(source: dict, dataset: str, notes: list[str] | None = None) -> dict:
+def profile_source(source: dict, dataset: str, notes: list[str] | None = None,
+                   date_order: str | None = None) -> dict:
     """Load one source block (csv or excel) into memory and profile its tables."""
     cfg = DatasetConfig.model_validate({"dataset": dataset, "sources": [source]})   # fails loudly if init got it wrong
     con = duckdb.connect()
     try:
         loads = load_source(cfg.sources[0], con)
-        profiles = {ld.table: profile_table(con, ld.table, ProfileSettings()) for ld in loads if ld.table}
+        settings = ProfileSettings(date_order=date_order)
+        profiles = {ld.table: profile_table(con, ld.table, settings) for ld in loads if ld.table}
         for t, prof in profiles.items():
             _footer_facts(con, t, prof)
             _number_facts(con, t, prof)
@@ -231,7 +249,9 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
             info = cols[d]["date"]
             if not info["duplicate_dates"]:
                 out.append(Suggestion("rules", short, {"unique": [names[d]]}, f"one row per {names[d]}"))
-            if info["frequency"] not in ("unknown", "irregular") and not info.get("missing_periods"):
+            # the date order decides the periods: no coverage rule until a person said which it is
+            if info["frequency"] not in ("unknown", "irregular") and not info.get("missing_periods") \
+                    and info.get("date_order_from") != "default":
                 out.append(Suggestion("rules", short,
                                       {"date_coverage": {"column": names[d], "start": str(info["min"]), "no_gaps": True}},
                                       f"no missing {info['frequency']} periods from {info['min']} on"))

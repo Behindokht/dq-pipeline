@@ -156,6 +156,17 @@ class ProfilingConfig(_Strict):
                                   description="Share of values that must fit a type to call the column that type.")
     outlier_iqr_k: float = Field(3.0, gt=0, description="Outlier if outside Q1 - k*IQR .. Q3 + k*IQR.")
     max_examples: int = Field(3, ge=1, le=20)
+    date_order: str | None = Field(
+        None, description="How to read dates like 01/02/2026 when the values do not tell (no day above 12): "
+                          "day_first (1 February) or month_first (January 2). Unset: day first, with a warning.")
+
+    @field_validator("date_order")
+    @classmethod
+    def _order(cls, v):
+        if v not in (None, "day_first", "month_first"):
+            raise ValueError(f"date_order must be day_first or month_first, not {v!r}: say how a date like "
+                             f"01/02/2026 is meant. day_first: 1 February 2026; month_first: January 2, 2026")
+        return v
 
 
 def _no_swallowing_comment(sql: str | None) -> str | None:
@@ -252,7 +263,7 @@ class Rule(_Strict):
         return _no_swallowing_comment(v)
 
 
-GENERIC_CHECKS = ("table_not_empty", "no_duplicate_rows", "values_fit_type", "no_empty_columns",
+GENERIC_CHECKS = ("date_order_known", "table_not_empty", "no_duplicate_rows", "values_fit_type", "no_empty_columns",
                   "no_duplicate_dates", "no_missing_periods")
 
 

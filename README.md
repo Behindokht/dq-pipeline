@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-330 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+336 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -479,6 +479,11 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Day or month first:** when every date in a column has day and month of 12 or less (`01/02/2026`),
+  the values cannot say how they are meant. `dqp init` and the GUI ask; the answer is the setting
+  `profiling: date_order: day_first | month_first`. When the values do say (`13/02/2026`), they decide.
+  A settings file without the answer is read day first, as before, with a warning check and a note in
+  the run log. Until the question is answered, init does not suggest a date coverage rule for it.
 - **Formatted numbers:** `€ 1.234,50`, `$1,234.50`, `12%`, `(1200)`, `1 234,5` are read by the
   `parse_numbers` cleaning step, which `dqp init` proposes for columns that hold them. It is a step you
   switch on, never automatic. The decimal mark is part of the step; when the values cannot tell

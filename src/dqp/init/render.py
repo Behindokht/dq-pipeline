@@ -18,7 +18,14 @@ def build_config(path: str | Path, name: str | None = None) -> tuple[str, list[s
     it is returned, so the person gets a file that runs."""
     an = analyse(path, name)
     text = _render(an)
-    DatasetConfig.model_validate(yaml.safe_load(text))     # the written file must load as written
+    # the written file must load as written, apart from a question left for the person
+    check = yaml.safe_load(text)
+    if check.get("profiling", {}).get("date_order") == "?":
+        check["profiling"]["date_order"] = "day_first"
+    DatasetConfig.model_validate(check)
+    if an.ambiguous_dates:
+        an.notes.append(f"dates in {', '.join(an.ambiguous_dates)} could be day first or month first: "
+                        f"answer date_order in the config before running")
     return text, an.notes
 
 
@@ -40,6 +47,7 @@ def _render(an: Analysis) -> str:
           if an.source.get("na_values") else []),
         yaml.safe_dump({"sources": [an.source]}, sort_keys=False, allow_unicode=True).rstrip(),
         "",
+        *(_date_question(an) if an.ambiguous_dates else []),
     ]
     def by(sec: str) -> list[Suggestion]:
         return [s for s in an.suggestions if s.section == sec]
@@ -79,6 +87,16 @@ def _render(an: Analysis) -> str:
     out.append("")
     out.append("summary:\n  provider: auto            # an LLM if an API key is set, else the built-in template")
     return "\n".join(out) + "\n"
+
+
+def _date_question(an: Analysis) -> list[str]:
+    ex = an.date_example() or "01/02/2026"
+    return ["# Every date in " + ", ".join(an.ambiguous_dates) + " has day and month 12 or less, so the values do",
+            f"# not say whether {ex} is day/month or month/day. Answer it (the file does not load until then):",
+            "#   day_first   (day/month, e.g. the Netherlands, UK)   or   month_first   (month/day, e.g. the US)",
+            "profiling:",
+            f"  date_order: '{an.date_order or '?'}'",
+            ""]
 
 
 def _step_lines(s: Suggestion) -> list[str]:

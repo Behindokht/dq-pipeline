@@ -4,7 +4,8 @@ Two kinds of checks, both returning PASS / WARN / FAIL (or INFO, ERROR):
 
   generic  - run on every table automatically, built from the profile:
              table_not_empty, no_duplicate_rows, values_fit_type,
-             no_empty_columns, no_duplicate_dates, no_missing_periods
+             no_empty_columns, no_duplicate_dates, no_missing_periods,
+             date_order_known (dates like 01/02/2026 read the way the config says)
   rules    - written by the user in the dataset config (see config.Rule)
 
 Every check reports how many rows failed, how many were checked, and example
@@ -26,6 +27,7 @@ from dqp.config import Rule, ValidationConfig
 from dqp.sql import ident
 
 GENERIC_DEFAULTS = {
+    "date_order_known": "warn",
     "table_not_empty": "fail",
     "no_duplicate_rows": "warn",
     "values_fit_type": "warn",
@@ -134,6 +136,16 @@ def generic_checks(con, target: Target, prof: dict, cfg: ValidationConfig, max_e
             f"{c['nonconforming']} of {c['non_null']} non-empty values are not {expected}"
             + (f" (column is mixed: {c['type_share']:.0%} fit)" if c["inferred_type"] == "mixed" else ""),
             c["nonconforming_examples"], c["non_null"])
+
+    for col, c in prof["columns_profile"].items():
+        d = c.get("date") or {}
+        if d.get("ambiguous_day_month"):
+            guessed = d.get("date_order_from") == "default"
+            add("date_order_known", f"day and month in {col!r} are known", int(guessed),
+                f"every date in {col!r} could be read day first or month first (no day above 12); "
+                + ("read day first because profiling.date_order is not set: set it to day_first or month_first"
+                   if guessed else f"read {d['date_order'].replace('_', ' ')}, as profiling.date_order says"),
+                c["nonconforming_examples"][:0], 1)
 
     empty = prof["empty_columns"]
     add("no_empty_columns", "no completely empty columns", len(empty),

@@ -146,8 +146,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         print(f"[{log['status']}] {log['dataset']}  run {log['run_id']}  -> {log['db_path']}")
-        if log.get("config_version_note"):
-            print(f"  note: {log['config_version_note']}")
+        for k in ("config_version_note", "date_order_note"):
+            if log.get(k):
+                print(f"  note: {log[k]}")
         for ld in log["loads"]:
             if ld["status"] == "skipped":
                 print(f"  [skipped] sheet {ld['sheet']!r}: {'; '.join(ld['notes'])}")

@@ -351,3 +351,24 @@ def test_an_ambiguous_decimal_mark_is_asked_before_going_on():
     finally:
         con.close()
     assert first == 1001.0                                               # € 1.001 with ',' as decimal mark
+
+
+def test_ambiguous_dates_are_asked_on_the_layout_step():
+    from test_date_order import AMB
+    at = start()
+    at.file_uploader(key="upload").set_value(("amb.csv", AMB.encode(), "text/csv")).run()
+    at.button(key="analyse").click().run()
+    assert at.radio(key="date_order").value is None
+    assert at.button(key="next1").disabled                                # not guessed: asked
+    assert at.radio(key="date_order").options == ["1 February 2026  (day first)", "2 January 2026  (month first)"]
+    at.radio(key="date_order").set_value("month_first").run()
+    an = at.session_state.an
+    assert an.date_order == "month_first" and not at.button(key="next1").disabled
+    assert an.profiles["raw_amb"]["columns_profile"]["day"]["date"]["min"] == "2026-01-02"
+    for k in ("next1", "next2", "next3", "run"):
+        at.button(key=k).click().run()
+    log = at.session_state.result
+    assert log["status"] == "success", log.get("error")
+    assert at.session_state.result_cfg["profiling"] == {"date_order": "month_first"}
+    check = next(c for c in log["checks"].values() if c["kind"] == "date_order_known")
+    assert check["status"] == "PASS"

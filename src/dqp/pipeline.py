@@ -109,6 +109,12 @@ def run(config_path: str | Path, llm_client=None) -> dict:
             highlights = [h for t, p in raw_profiles.items() for h in build_highlights(t, p)]
             _store_profiles(con, log["run_id"], "raw", raw_profiles, highlights)
         log["highlights"] = highlights
+        guessed = [f"{t.removeprefix('raw_')}.{c}" for t, p in raw_profiles.items()
+                   for c, cp in p["columns_profile"].items()
+                   if (cp.get("date") or {}).get("date_order_from") == "default"]
+        if guessed:
+            log["date_order_note"] = (f"dates in {', '.join(guessed)} could be day first or month first; read day "
+                                      f"first. Say which with profiling: date_order: day_first (or month_first)")
         log["steps"].append({"step": "profiling", "status": "done", "seconds": tm.seconds, "tables": raw_tables,
                              "highlights": {lvl: sum(h["level"] == lvl for h in highlights)
                                             for lvl in ("attention", "info")}})

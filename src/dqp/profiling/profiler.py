@@ -53,6 +53,7 @@ class ProfileSettings:
     top_values: int = 5              # most frequent values kept for text columns
     row_expr: str = "rowid + 1"      # how example rows are numbered; "_row" for cleaned tables,
                                      # so row numbers always point at the line in the source file
+    date_order: str | None = None    # day_first | month_first, for dates the values do not decide
 
 
 
@@ -163,7 +164,13 @@ def profile_column(con, table: str, column: str, n_rows: int, s: ProfileSettings
         "nonconforming": 0,
         "nonconforming_examples": [],
     }
-    slash_month_first = c["slash_month_first"] > 0 and c["slash_day_first"] == 0
+    # the values decide when they can (13/02 is day first, 02/13 month first); else the setting;
+    # else day first, and the profile says it was not decided
+    decided_by_values = c["slash_month_first"] > 0 or c["slash_day_first"] > 0
+    if decided_by_values:
+        slash_month_first = c["slash_month_first"] > 0 and c["slash_day_first"] == 0
+    else:
+        slash_month_first = s.date_order == "month_first"
 
     # Values that do not fit the column's type. For 'mixed' we report against the dominant type.
     check_kind = kind
@@ -193,8 +200,16 @@ def profile_column(con, table: str, column: str, n_rows: int, s: ProfileSettings
             f"AND NOT regexp_matches({v}, '[ T]00:00(:00(\\.0+)?)?$')").fetchall()[0][0])
         out["date"]["slash_month_first"] = slash_month_first
         out["date"]["formats_used"] = used
-        if "slash_date" in used and c["slash_day_first"] == 0 and c["slash_month_first"] == 0:
+        if "slash_date" in used and not decided_by_values:
             out["date"]["ambiguous_day_month"] = True   # every value has day and month <= 12
+            out["date"]["date_order"] = s.date_order or "day_first"
+            out["date"]["date_order_from"] = "setting" if s.date_order else "default"
+            # a written value whose day and month differ, to ask about: 01/02/2026, not 01/01/2026
+            parts = f"string_split(regexp_replace({v}, '[.-]', '/', 'g'), '/')"
+            ex = con.execute(f"SELECT {v} FROM {ident(table)} WHERE regexp_full_match({v}, "
+                             f"{lit(DATE_FORMATS['slash_date'])}) AND {parts}[1]::INT <> {parts}[2]::INT "
+                             f"ORDER BY {s.row_expr} LIMIT 1").fetchall()
+            out["date"]["example"] = ex[0][0] if ex else None
     elif kind in ("text", "boolean", "mixed"):
         out["top_values"] = [
             {"value": val, "count": int(n)} for val, n in con.execute(

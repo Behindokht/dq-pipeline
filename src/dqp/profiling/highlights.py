@@ -55,8 +55,9 @@ def build_highlights(table: str, prof: dict) -> list[dict]:
 
         d = c.get("date")
         if d:
-            if d.get("ambiguous_day_month"):
-                add("attention", f"{name!r}: dates like 03/04/2024 could be day-first or month-first",
+            if d.get("ambiguous_day_month") and d.get("date_order_from") != "setting":
+                add("attention", f"{name!r}: dates like 03/04/2024 could be day-first or month-first; "
+                                 f"read day-first because the setting date_order is not given",
                     f"{base}.date.ambiguous_day_month")
             if len(d.get("formats_used", {})) > 1:
                 add("info", f"{name!r} mixes date formats: {', '.join(d['formats_used'])}",
