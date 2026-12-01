@@ -105,7 +105,8 @@ def _step_lines(s: Suggestion) -> list[str]:
         lines = [f"    - {kind}:".ljust(39) + f"# {s.note}"]
         for k, x in v.items():
             if k == "reason" and not x:
-                x = "TODO: why these rows are not data (footer notes?)" if kind == "drop_rows" \
+                x = ("TODO: why these rows are not data (totals of other rows?)" if "totals row" in s.note
+                     else "TODO: why these rows are not data (footer notes?)") if kind == "drop_rows" \
                     else "TODO: why a repeated row is a mistake here"
             if k == "decimal" and x == "?":
                 lines.append("        decimal: '?'                 # TODO: '.' or ','? " + s.needs_choice)

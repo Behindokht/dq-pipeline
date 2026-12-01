@@ -103,6 +103,8 @@ def skey(s: Suggestion) -> str:
         kind = next(iter(s.config))
         if kind == "parse_numbers":              # one step per decimal mark on a table
             return f"cleaning:{s.table}:parse_numbers:{s.config[kind]['decimal']}"
+        if kind == "drop_rows" and "totals row" in (s.note or ""):   # next to the footer step
+            return f"cleaning:{s.table}:drop_rows:totals"
         return f"cleaning:{s.table}:{kind}"
     if s.section == "text_columns":          # IDs and long numbers are separate proposals on one table
         return f"text:{s.table}" + ("" if not (s.note or "").startswith("numbers with more than 15") else ":long")
@@ -171,7 +173,7 @@ def step_label(s: Suggestion) -> str:
     return {"rename": lambda: f"name the date column {next(iter(v))!r} 'date'",
             "snake_case": lambda: "tidy the column names",
             "trim_whitespace": lambda: "remove spaces around values",
-            "drop_rows": lambda: "set aside rows that are not data",
+            "drop_rows": lambda: "set aside totals rows" if "totals row" in (s.note or "") else "set aside rows that are not data",
             "drop_duplicates": lambda: "set aside exact duplicate rows",
             "parse_numbers": lambda: f"read {', '.join(v['columns'])} as numbers"}.get(kind, lambda: kind)()
 

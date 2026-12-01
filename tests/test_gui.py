@@ -372,3 +372,23 @@ def test_ambiguous_dates_are_asked_on_the_layout_step():
     assert at.session_state.result_cfg["profiling"] == {"date_order": "month_first"}
     check = next(c for c in log["checks"].values() if c["kind"] == "date_order_known")
     assert check["status"] == "PASS"
+
+
+def test_totals_rows_are_a_step_of_their_own():
+    import tempfile
+    from pathlib import Path
+
+    from test_totals_rows import workbook
+    data = workbook(Path(tempfile.mkdtemp())).read_bytes()
+    at = start()
+    at.file_uploader(key="upload").set_value(
+        ("sales.xlsx", data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).run()
+    at.button(key="analyse").click().run()
+    at.button(key="next1").click().run()
+    assert "sales__sales: set aside totals rows" in [c.label for c in at.checkbox]
+    assert at.button(key="next2").disabled                                  # a reason is needed
+    at.text_input(key="reason:cleaning:sales__sales:drop_rows:totals").set_value("subtotals and the total").run()
+    for k in ("next2", "next3", "run"):
+        at.button(key=k).click().run()
+    log = at.session_state.result
+    assert log["cleaning"]["stg_sales__sales"]["rows_rejected"] == 3

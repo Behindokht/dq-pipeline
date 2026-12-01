@@ -16,6 +16,7 @@ from dqp.connectors import load_source
 from dqp.init.detect import ID_NAME, InitError, detect_csv, detect_excel, detect_type
 from dqp.profiling import ProfileSettings, profile_table
 from dqp.sql import ident, ident_if_needed
+from dqp.sql import text as text_lit
 
 
 @dataclass
@@ -140,6 +141,7 @@ def profile_source(source: dict, dataset: str, notes: list[str] | None = None,
         profiles = {ld.table: profile_table(con, ld.table, settings) for ld in loads if ld.table}
         for t, prof in profiles.items():
             _footer_facts(con, t, prof)
+            _totals_facts(con, t, prof)
             _number_facts(con, t, prof)
     finally:
         con.close()
@@ -165,6 +167,52 @@ def _footer_facts(con, table: str, prof: dict) -> None:
     prof["footer"] = {"column": col, "rows": rows, "nulls": dict(zip(cols, counts, strict=True)),
                       "nonconforming": {c: sum(e["row"] in rows for e in p.get("nonconforming_examples", []))
                                         for c, p in prof["columns_profile"].items()}}
+
+
+# a label that starts with one of these words: Total, Subtotal, Grand total, Totaal, Som, Summe ...
+TOTALS = r"^\s*(grand\s*|eind)?(sub\s*)?(totals?|totaal|totalen|totale|sum|som|summe|gesamt|insgesamt)\b"
+
+
+def _totals_facts(con, table: str, prof: dict, max_rows: int = 200_000) -> None:
+    """Rows that add up other rows (Total, Subtotal, Totaal ...) in a text column. Counted
+    as data, any sum over the column counts them twice. A candidate row must leave the
+    other text columns empty, so a product called 'Total Gym' is not taken for a total.
+    Where the numbers allow, says whether the row equals the sum of the rows it closes."""
+    cols = prof["columns_profile"]
+    footer = set(prof.get("footer", {}).get("rows", []))
+    text = [c for c, p in cols.items() if p["inferred_type"] in ("text", "mixed")]
+    best = None
+    for c in text:
+        others = [o for o in text if o != c]
+        empty_others = " AND ".join(f"({ident(o)} IS NULL OR trim({ident(o)}) = '')" for o in others) or "TRUE"
+        found = con.execute(
+            f"SELECT rowid + 1, trim({ident(c)}) FROM {ident(table)} WHERE regexp_matches(lower({ident(c)}), "
+            f"{text_lit(TOTALS)}) AND {empty_others} ORDER BY rowid").fetchall()
+        found = [(r, v) for r, v in found if r not in footer]
+        if found and (best is None or len(found) > len(best[1])):
+            best = (c, found, others)
+    if not best:
+        return
+    c, found, others = best
+    totals = {"column": c, "rows": [r for r, _ in found], "examples": found[:3], "other_text": others, "matches": []}
+    numeric = [n for n, p in cols.items() if p["inferred_type"] == "numeric"]
+    if numeric and prof["rows"] <= max_rows:
+        sel = ", ".join(f"TRY_CAST(trim({ident(n)}) AS DOUBLE)" for n in numeric)
+        rows = con.execute(f"SELECT rowid + 1, {sel} FROM {ident(table)} ORDER BY rowid").fetchall()
+        total_rows, start = set(totals["rows"]), 0
+        for i, row in enumerate(rows):
+            if row[0] not in total_rows:
+                continue
+            block = [r for r in rows[start:i] if r[0] not in total_rows and r[0] not in footer]
+            data = [r for r in rows[:i] if r[0] not in total_rows and r[0] not in footer]
+            for scope, part in (("the rows above it", data), ("the rows since the previous total", block)):
+                same = [n for j, n in enumerate(numeric, 1) if row[j] is not None and part
+                        and abs(sum(r[j] or 0 for r in part) - row[j]) <= 1e-6 * max(1.0, abs(row[j]))]
+                if same:
+                    totals["matches"].append({"row": row[0], "of": scope, "columns": same, "rows_summed": len(part)})
+                    break
+            start = i + 1
+    prof["totals"] = totals
 
 
 def _number_facts(con, table: str, prof: dict, sample: int = 5000) -> None:
@@ -228,6 +276,18 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if ws:
             out.append(Suggestion("cleaning", short, {"trim_whitespace": True},
                                   f"values with spaces around them, e.g. in {ws[0]!r}"))
+        tot = prof.get("totals")
+        if tot:
+            col = names[tot["column"]]
+            ex_row, ex_val = tot["examples"][0]
+            checked = tot["matches"][:2]
+            note = (f"{len(tot['rows'])} totals row(s), e.g. row {ex_row}: {ex_val!r}; as data they count twice in any sum"
+                    + "".join(f"; row {m['row']} equals the sum of {m['of']} ({m['rows_summed']} rows) in "
+                              f"{', '.join(names[n] for n in m['columns'])}" for m in checked))
+            empty = " AND ".join(f"{ident_if_needed(names[o])} IS NULL" for o in tot["other_text"])
+            where = f"regexp_matches(lower({ident_if_needed(col)}), {text_lit(TOTALS)})" + (f" AND {empty}" if empty else "")
+            out.append(Suggestion("cleaning", short, {"drop_rows": {"where": where, "reason": ""}}, note,
+                                  needs_reason=True))
         footer_col = _footer_column(prof)
         if footer_col:
             ex = cols[footer_col]["nonconforming_examples"][0]

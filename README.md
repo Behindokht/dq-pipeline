@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-350 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+355 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -479,6 +479,11 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Totals rows:** a row whose label starts with Total, Subtotal, Grand total, Totaal, Eindtotaal, Som,
+  Summe or Gesamt, with the other text columns empty, is proposed as a row to set aside (with a reason
+  you write), since as data it is counted twice in any sum. `dqp init` checks whether the row equals the
+  sum of the rows it closes and says so. A label in another language, or a totals row that also fills
+  in its text columns, is not found.
 - **Long numbers:** a whole number with more than 15 digits (`12345678901234567890`) is kept exactly
   (DuckDB HUGEINT, up to 38 digits), in the database, CSV and Parquet. Excel and the GUI's tables get
   it as text, because a spreadsheet keeps only 15 digits of a number. `dqp init` suggests keeping such
