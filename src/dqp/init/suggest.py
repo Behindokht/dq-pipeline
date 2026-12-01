@@ -48,6 +48,7 @@ class Analysis:
     suggestions: list[Suggestion] = field(default_factory=list)
     final_names: dict = field(default_factory=dict)   # raw table -> {column: name after suggested cleaning}
     date_order: str | None = None                     # day_first | month_first, once a person said so
+    hidden_sheets: list = field(default_factory=list) # sheet specs left out because hidden in the workbook
 
     @property
     def ambiguous_dates(self) -> list[str]:
@@ -105,6 +106,7 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
     src_name = dataset[:40]
     notes: list[str] = fetched + [f"{p.name}: read as {ftype}"]
 
+    hidden_sheets: list = []
     if ftype == "csv":
         settings = detect_csv(p)
         csv_notes = settings.pop("_notes", [])
@@ -113,8 +115,10 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
                      f"header {'yes' if settings['header'] else 'no'}")
         notes += csv_notes
     else:
-        specs, sheet_notes = detect_excel(p)
+        all_specs, sheet_notes = detect_excel(p)
         notes += sheet_notes
+        specs = [s for s in all_specs if not s["hidden"]]
+        hidden_sheets = [{"sheet": s["sheet"], "header_rows": s["header_rows"]} for s in all_specs if s["hidden"]]
         markers = sorted({m for s in specs for m in s["na_values"]})
         source = {"name": src_name, "type": "excel", "path": str(p if sheet_url else path),
                   "sheets": [{"sheet": s["sheet"], "header_rows": s["header_rows"]} for s in specs]}
@@ -122,6 +126,7 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
             source["na_values"] = markers
 
     an = Analysis(dataset, source, p, "the Google Sheet" if sheet_url else p.name, notes, {})
+    an.hidden_sheets = hidden_sheets
     an.profiles = profile_source(an.source, dataset, notes)
     if sheet_url:                                          # the config names the sheet, not the copy
         an.source = {"name": src_name, "type": "gsheet", "url": sheet_url,

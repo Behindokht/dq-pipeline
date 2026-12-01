@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-355 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+359 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -479,6 +479,9 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Hidden sheets:** `dqp init` leaves sheets that are hidden in the workbook out (they usually hold
+  lookups or old versions), says so, and writes a commented line to add each back; the GUI shows them
+  unticked. A settings file with `sheets: all` still reads them, and the load log says which are hidden.
 - **Totals rows:** a row whose label starts with Total, Subtotal, Grand total, Totaal, Eindtotaal, Som,
   Summe or Gesamt, with the other text columns empty, is proposed as a row to set aside (with a reason
   you write), since as data it is counted twice in any sum. `dqp init` checks whether the row equals the

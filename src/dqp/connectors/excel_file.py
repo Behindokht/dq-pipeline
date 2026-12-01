@@ -64,6 +64,33 @@ def _engine(choice: str) -> str | None:
     return None if choice == "openpyxl" else choice
 
 
+def sheet_visibility(path) -> dict[str, str]:
+    """Sheet name -> 'visible', 'hidden' or 'very hidden' (hidden so that only a macro can show
+    it). Empty when the workbook format does not say."""
+    names = {"Visible": "visible", "Hidden": "hidden", "VeryHidden": "very hidden"}
+    try:
+        from python_calamine import CalamineWorkbook
+        meta = CalamineWorkbook.from_path(str(path)).sheets_metadata
+        return {m.name: names.get(str(m.visible).rsplit(".", 1)[-1], "visible") for m in meta}
+    except Exception:          # no calamine, or a format it does not describe: try openpyxl, then xlrd
+        pass
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(path, read_only=True)
+        try:
+            return {ws.title: {"veryHidden": "very hidden"}.get(ws.sheet_state, ws.sheet_state) for ws in wb.worksheets}
+        finally:
+            wb.close()
+    except Exception:
+        pass
+    try:
+        import xlrd
+        book = xlrd.open_workbook(str(path), on_demand=True)
+        return {s.name: ("visible", "hidden", "very hidden")[min(s.visibility, 2)] for s in book.sheets()}
+    except Exception:
+        return {}
+
+
 def load_excel(source: ExcelSource, con: duckdb.DuckDBPyConnection) -> list[LoadResult]:
     path, dl_notes = ensure_file(source)
     engine = _engine(source.engine)
@@ -76,6 +103,7 @@ def load_excel(source: ExcelSource, con: duckdb.DuckDBPyConnection) -> list[Load
         raise ValueError(f"{path}: sheets not found: {missing}; available: {available}")
 
     digest = file_sha256(path)
+    visibility = sheet_visibility(path)
     na = ["…", "..", "n/a", "N/A", "#N/A"] + source.na_values
     results: list[LoadResult] = []
     used: dict[str, str] = {}
@@ -135,6 +163,9 @@ def load_excel(source: ExcelSource, con: duckdb.DuckDBPyConnection) -> list[Load
         table = f"raw_{source.name}__{slug}"
         write_frame_as_text(con, table, body)
         rows, cols = describe_table(con, table)
+        hidden = visibility.get(spec.sheet, "visible")
+        if hidden != "visible":
+            notes = [*notes, f"the sheet is {hidden} in the workbook"]
         results.append(LoadResult(table=table, rows=rows, columns=len(cols), column_names=cols,
                                   notes=notes, **base))
     return results

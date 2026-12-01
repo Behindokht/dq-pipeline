@@ -46,6 +46,9 @@ def _render(an: Analysis) -> str:
         *(["# na_values: cells holding exactly one of these are read as empty, in every column of the file."]
           if an.source.get("na_values") else []),
         yaml.safe_dump({"sources": [an.source]}, sort_keys=False, allow_unicode=True).rstrip(),
+        *(["# Hidden in the workbook, so left out. To read one, add its line under sheets above:"]
+          + ["#   - " + yaml.safe_dump(h, default_flow_style=True, sort_keys=False, allow_unicode=True).strip()
+             for h in an.hidden_sheets] if an.hidden_sheets else []),
         "",
         *(_date_question(an) if an.ambiguous_dates else []),
     ]

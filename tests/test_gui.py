@@ -392,3 +392,22 @@ def test_totals_rows_are_a_step_of_their_own():
         at.button(key=k).click().run()
     log = at.session_state.result
     assert log["cleaning"]["stg_sales__sales"]["rows_rejected"] == 3
+
+
+def test_a_hidden_sheet_can_be_ticked_in():
+    import tempfile
+    from pathlib import Path
+
+    from test_hidden_sheets import workbook
+    data = workbook(Path(tempfile.mkdtemp())).read_bytes()
+    at = start()
+    at.file_uploader(key="upload").set_value(
+        ("book.xlsx", data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).run()
+    at.button(key="analyse").click().run()
+    labels = [c.label for c in at.checkbox if (c.key or "").startswith("sheet_use")]
+    assert labels == ["Sheet “Sales”", "Sheet “Lookup” (hidden in the workbook)", "Sheet “Old” (hidden in the workbook)"]
+    assert set(at.session_state.an.profiles) == {"raw_book__sales"}
+    at.checkbox(key="sheet_use1").check().run()
+    at.button(key="reread").click().run()
+    assert not at.exception
+    assert set(at.session_state.an.profiles) == {"raw_book__sales", "raw_book__lookup"}

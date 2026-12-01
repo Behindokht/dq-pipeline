@@ -256,8 +256,11 @@ def _text_table(filled: list[int], width: int, lengths: list[list[int]]) -> tupl
 
 
 def detect_excel(path: Path) -> tuple[list[dict], list[str]]:
+    from dqp.connectors.excel_file import sheet_visibility
+
     book = pd.ExcelFile(path, engine=_engine())
     specs, notes = [], []
+    visibility = sheet_visibility(path)
     for sheet in book.sheet_names:
         grid = pd.read_excel(book, sheet_name=sheet, header=None, nrows=SCAN_ROWS, dtype=object)
         rows, why = detect_header_rows(grid)
@@ -267,9 +270,18 @@ def detect_excel(path: Path) -> tuple[list[dict], list[str]]:
         body = grid.iloc[rows[-1] + 1:]
         markers = sorted({str(v).strip() for v in body.to_numpy().ravel()
                           if isinstance(v, str) and v.strip() in PLACEHOLDERS} - BUILTIN_NA)
+        hidden = visibility.get(sheet, "visible") != "visible"
         specs.append({"sheet": sheet, "header_rows": rows if len(rows) > 1 else rows[0],
-                      "na_values": markers, "note": why})
-        notes.append(f"sheet {sheet!r}: {why}" + (f"; missing-value marker(s) {markers}" if markers else ""))
+                      "na_values": markers, "note": why, "hidden": hidden})
+        if hidden:
+            notes.append(f"sheet {sheet!r} is {visibility[sheet]} in the workbook: left out. Hidden sheets often hold "
+                         f"lookups or old versions; to include it, add it under sheets")
+        else:
+            notes.append(f"sheet {sheet!r}: {why}" + (f"; missing-value marker(s) {markers}" if markers else ""))
+    if specs and all(s["hidden"] for s in specs):         # only hidden sheets hold tables: use them, said
+        for s in specs:
+            s["hidden"] = False
+        notes.append("every sheet with a table is hidden: they are read all the same")
     if not specs:
         raise InitError(f"{path}: no sheet looks like a table ({'; '.join(notes)})")
     return specs, notes

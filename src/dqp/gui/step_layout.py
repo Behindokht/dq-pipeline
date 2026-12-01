@@ -33,11 +33,15 @@ def step_layout(an: Analysis) -> None:
         else:
             st.caption("Row numbers as Excel shows them. A header spread over rows 4 to 6: write 4-6.")
             sheets = []
-            for i, sh in enumerate(src["sheets"]):
+            read = {sh["sheet"] for sh in src["sheets"]}
+            hidden = {h["sheet"] for h in an.hidden_sheets}
+            # hidden sheets are left out until a person ticks them
+            for i, sh in enumerate(src["sheets"] + [h for h in an.hidden_sheets if h["sheet"] not in read]):
                 hr = sh["header_rows"]
                 shown = f"{hr + 1}" if isinstance(hr, int) else f"{hr[0] + 1}-{hr[-1] + 1}"
                 c1, c2 = st.columns([2, 1])
-                use = c1.checkbox(f"Sheet “{sh['sheet']}”", value=True, key=f"sheet_use{i}")
+                use = c1.checkbox(f"Sheet “{sh['sheet']}”" + (" (hidden in the workbook)" if sh["sheet"] in hidden else ""),
+                                  value=sh["sheet"] in read, key=f"sheet_use{i}")
                 txt = c2.text_input("Header row", value=shown, key=f"sheet_hr{i}")
                 if use:
                     sheets.append({"sheet": sh["sheet"], "header_rows": parse_rows(txt)})
