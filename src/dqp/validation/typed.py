@@ -32,7 +32,10 @@ def cast_expr(column: str, prof: dict) -> str:
     v = f"trim({ident(column)})"
     if kind in ("numeric", "numeric_decimal_comma"):
         x = _number_expr(v, decimal_comma=kind == "numeric_decimal_comma")
-        return f"CAST({x} AS BIGINT)" if (prof.get("numeric") or {}).get("integers") else x
+        num = prof.get("numeric") or {}
+        if num.get("integers") and num.get("long_digits") and kind == "numeric":
+            return f"TRY_CAST({v} AS HUGEINT)"          # from the text: every digit kept
+        return f"CAST({x} AS BIGINT)" if num.get("integers") else x
     if kind == "date" and prof.get("date", {}).get("has_time"):
         return _timestamp_expr(v)
     if kind == "date":

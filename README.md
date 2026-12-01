@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-345 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+350 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -479,6 +479,11 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   "table has rows" check, which is the honest verdict.
 - **Trying a rule in the GUI** applies the chosen cleaning steps once in memory. On a very large file
   this takes about as long as the cleaning part of a run; it is redone only when the cleaning choices change.
+- **Long numbers:** a whole number with more than 15 digits (`12345678901234567890`) is kept exactly
+  (DuckDB HUGEINT, up to 38 digits), in the database, CSV and Parquet. Excel and the GUI's tables get
+  it as text, because a spreadsheet keeps only 15 digits of a number. `dqp init` suggests keeping such
+  columns as text, since they are almost always IDs. With decimals as well, the last digits are lost,
+  and the profile says so.
 - **Date shapes read:** ISO dates and times (`2026-01-01`, `2026-01-01T10:00:00`), also with a time zone
   (`Z`, `+01:00`, `-0500`); `31/01/2026`, `31.01.2026`, `31-01-2026` and the same with a two-digit year
   (`31-01-26`: 00-68 is 2000-2068, 69-99 is 1969-1999); month names in English or Dutch (`1 Feb 2026`,

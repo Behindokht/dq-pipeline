@@ -71,7 +71,7 @@ class Analysis:
             cfg["profiling"] = {"date_order": self.date_order or "?"}   # '?': not answered yet, does not load
         for s in accepted or []:
             if s.section == "text_columns":
-                cfg.setdefault("text_columns", {})[s.table] = list(s.config)
+                cfg.setdefault("text_columns", {}).setdefault(s.table, []).extend(s.config)
             elif s.section == "cleaning":
                 cfg.setdefault("cleaning", {}).setdefault(s.table, []).append(s.config)
             elif s.section == "rules":
@@ -200,6 +200,12 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if cols:
             out.append(Suggestion("text_columns", t.removeprefix("raw_"), cols,
                                   "IDs and codes that look numeric; kept as text so 001 and C123 are not judged as numbers"))
+        long = [c for c, p in prof["columns_profile"].items() if c not in cols and (p.get("numeric") or {}).get("long_digits")]
+        if long:
+            ex = prof["columns_profile"][long[0]]["numeric"]["long_examples"][0]["value"]
+            out.append(Suggestion("text_columns", t.removeprefix("raw_"), long,
+                                  f"numbers with more than 15 digits (e.g. {ex}): almost always IDs, and a spreadsheet "
+                                  f"keeps only 15 digits of a number; as text every digit stays"))
 
     final_names: dict[str, dict[str, str]] = {}
     for t, prof in profiles.items():

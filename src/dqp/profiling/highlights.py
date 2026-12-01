@@ -78,6 +78,14 @@ def build_highlights(table: str, prof: dict) -> list[dict]:
                 add("info", f"{name!r} ({d['frequency']}, {d['min']} to {d['max']}): "
                             f"{d['missing_periods']} of {d['expected_periods']} periods missing{extra}",
                     f"{base}.date.missing_periods", f"{base}.date.expected_periods")
+        num = c.get("numeric") or {}
+        if num.get("long_digits"):
+            add("attention" if not num.get("integers") else "info",
+                f"{name!r}: {num['long_digits']} number(s) with more than 15 digits "
+                f"({_fmt_examples(num['long_examples'])}); "
+                + ("read exactly, but a spreadsheet keeps only 15 digits of a number: if these are IDs, keep the "
+                   "column as text" if num.get("integers") else "with decimals as well, so the last digits are lost"),
+                f"{base}.numeric.long_digits")
 
     # Mostly-empty and outlier columns are summarised, not listed one by one,
     # so a 186-column sheet doesn't produce 186 lines.

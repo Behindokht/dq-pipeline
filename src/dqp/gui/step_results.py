@@ -25,6 +25,7 @@ from dqp.export import ExportError
 from dqp.gui.common import VERDICT, accepted, checkbox, nav, show_error, ss, work_dir
 from dqp.gui.helpers import portable
 from dqp.init import Analysis
+from dqp.sql import ident
 
 
 def step_results(an: Analysis) -> None:
@@ -163,7 +164,7 @@ def show_tables(db: Path, rows: int = 200) -> None:
         tabs = st.tabs([f"clean · {n.removeprefix('stg_')}" for n in clean]
                        + [f"set aside · {n.removeprefix('rejected_')}" for n in rejected])
         for tab, n in zip(tabs, clean + rejected, strict=True):
-            df = con.execute(f'SELECT * FROM "{n}" LIMIT {rows}').df()
+            df = con.execute(f"SELECT {export.frame_columns(con, n)} FROM {ident(n)} LIMIT {rows}").df()
             total = con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]
             with tab:
                 if n.startswith("stg_") and "_row" in df:

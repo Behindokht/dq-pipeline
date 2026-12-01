@@ -104,10 +104,21 @@ def _described(con, table: str, keep_row_numbers: bool) -> list[tuple[str, str]]
     return [(c, t) for c, t in cols if keep_row_numbers or c != "_row"]
 
 
-def _columns(con, table: str, keep_row_numbers: bool, escape: bool = False) -> str:
+EXACT_ONLY_AS_TEXT = ("HUGEINT", "UHUGEINT")     # more digits than a spreadsheet (or pandas) keeps
+
+
+def frame_columns(con, table: str, keep_row_numbers: bool = True) -> str:
+    """SELECT list for a table going into pandas (Excel, the GUI): HUGEINT columns, numbers
+    with more than 15 digits, go as text, because pandas and Excel would round them."""
+    return _columns(con, table, keep_row_numbers, as_text=EXACT_ONLY_AS_TEXT)
+
+
+def _columns(con, table: str, keep_row_numbers: bool, escape: bool = False, as_text: tuple = ()) -> str:
     out = []
     for c, t in _described(con, table, keep_row_numbers):
-        if escape and t == "VARCHAR":
+        if t in as_text:
+            out.append(f"CAST({ident(c)} AS VARCHAR) AS {ident(c)}")
+        elif escape and t == "VARCHAR":
             out.append(f"CASE WHEN regexp_matches({ident(c)}, '{FORMULA_SQL}') "
                        f"THEN chr(39) || {ident(c)} ELSE {ident(c)} END AS {ident(c)}")
         else:
@@ -156,7 +167,7 @@ def _to_excel(con, names: list[str], target: Path, keep_row_numbers: bool) -> li
                           f"({EXCEL_MAX_ROWS:,} plus the header); export as csv or parquet instead")
     with pd.ExcelWriter(target, engine="openpyxl") as xw:
         for t, sheet in zip(names, _sheet_names(names), strict=True):
-            df = con.execute(f"SELECT {_columns(con, t, keep_row_numbers)} FROM {ident(t)}").df()
+            df = con.execute(f"SELECT {frame_columns(con, t, keep_row_numbers)} FROM {ident(t)}").df()
             df.to_excel(xw, sheet_name=sheet, index=False)
             files.append({"table": t, "file": f"{target.name} [{sheet}]", "rows": len(df),
                           "cells_like_formulas": _text_as_text(xw.sheets[sheet], df)})

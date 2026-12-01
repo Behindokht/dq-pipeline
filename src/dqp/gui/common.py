@@ -104,8 +104,8 @@ def skey(s: Suggestion) -> str:
         if kind == "parse_numbers":              # one step per decimal mark on a table
             return f"cleaning:{s.table}:parse_numbers:{s.config[kind]['decimal']}"
         return f"cleaning:{s.table}:{kind}"
-    if s.section == "text_columns":
-        return f"text:{s.table}"
+    if s.section == "text_columns":          # IDs and long numbers are separate proposals on one table
+        return f"text:{s.table}" + ("" if not (s.note or "").startswith("numbers with more than 15") else ":long")
     if s.section == "generic":
         return f"generic:{next(iter(s.config))}"
     return s.id

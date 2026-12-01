@@ -52,6 +52,7 @@ DATE_FORMATS: dict[str, str] = {
 }
 DAY_MONTH = r"^\d{1,2}[/.-]\d{1,2}[/.-](\d{2}|\d{4})$"   # the numeric shapes whose order can be unclear
 ZONE = r"(Z|[+-]\d{2}(:?\d{2})?)$"
+LONG_WHOLE = r"[+-]?0*[1-9]\d{15,}"           # 16 or more significant digits, no decimals
 FIRST_NUMBER, LAST_NUMBER, DAY_BEFORE_YEAR = r"^(\d+)", r"(\d+)$", r"(\d{1,2}),? \d{4}$"
 DECIMAL_COMMA = r"^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$"   # 1,50  or  1.234,50
 BOOLEAN_VALUES = ("true", "false", "yes", "no", "y", "n")
@@ -286,9 +287,16 @@ def _numeric_stats(con, table, column, v, decimal_comma, s) -> dict:
                COUNT(*) FILTER (WHERE x <> trunc(x))
         FROM {src}""").fetchall()[0]
     n, mn, mx, mean, std, qs, zeros, negatives, fractions = r
+    # whole numbers with more digits than a DOUBLE keeps exactly (about 15): read from the text
+    # as HUGEINT (38 digits) so 12345678901234567890 does not become 12345678901234567000
+    long_rows = con.execute(
+        f"SELECT {s.row_expr}, {v} FROM {ident(table)} WHERE regexp_full_match({v}, {lit(LONG_WHOLE)}) "
+        f"ORDER BY {s.row_expr}").fetchall()
     stats = {"count": n, "min": mn, "max": mx, "mean": mean, "std": std,
-             # whole numbers only (and small enough to be exact): typed as integers, so 3 is not 3.0
-             "integers": bool(n) and not fractions and max(abs(mn), abs(mx)) < 1e15,
+             # whole numbers only: typed as integers, so 3 is not 3.0 (long ones as HUGEINT, exact)
+             "integers": bool(n) and not fractions and (max(abs(mn), abs(mx)) < 1e15 or bool(long_rows)),
+             "long_digits": len(long_rows),
+             "long_examples": [{"row": r_, "value": x_} for r_, x_ in long_rows[: s.max_examples]],
              "p01": None, "p25": None, "median": None, "p75": None, "p99": None,
              "zeros": zeros, "negatives": negatives, "outliers": 0, "outlier_examples": []}
     if not n:
