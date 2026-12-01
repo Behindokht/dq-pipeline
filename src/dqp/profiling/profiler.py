@@ -32,15 +32,27 @@ import pandas as pd
 from dqp.sql import ident
 
 # Date formats recognised in text values. Order matters only for reporting.
+MONTH_NAMES = (r"(jan(uary|uari)?|feb(ruary|ruari)?|mar(ch)?|maart|mrt|apr(il)?|may|mei|jun(e|i)?|jul(y|i)?"
+               r"|aug(ust|ustus)?|sep(t|tember)?|oct(ober)?|okt(ober)?|nov(ember)?|dec(ember)?)")  # English, Dutch
 DATE_FORMATS: dict[str, str] = {
-    "iso_datetime": r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$",
+    # 2026-01-01 10:00, 2026-01-01T10:00:00.5, with a zone: ...Z, ...+01:00, ...+0100
+    "iso_datetime": r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)?$",
     "iso_date": r"^\d{4}-\d{2}-\d{2}$",
     "year_month": r"^\d{4}-(0[1-9]|1[0-2])$",
     "year_quarter": r"^\d{4}-?Q[1-4]$",
     "year_m_month": r"^\d{4}M(0[1-9]|1[0-2])$",        # World Bank style: 1960M01
     # day-month-year or month-day-year with / . or - : 31/01/2024, 31.01.2024, 31-01-2024 (Dutch), 01/31/2024
     "slash_date": r"^\d{1,2}(/\d{1,2}/|\.\d{1,2}\.|-\d{1,2}-)\d{4}$",   # same separator twice
+    # the same with a two-digit year: 01-02-26. 00-68 is 2000-2068, 69-99 is 1969-1999 (the POSIX rule)
+    "short_year": r"^\d{1,2}(/\d{1,2}/|\.\d{1,2}\.|-\d{1,2}-)\d{2}$",
+    # 1 Feb 2026, 01-Feb-2026, 1 februari 2026, 1-feb-26
+    "day_month_name": r"(?i)^\d{1,2}[ -]" + MONTH_NAMES + r"\.?[ -]\d{2}(\d{2})?$",
+    # February 1, 2026 / Feb 1 2026
+    "month_name_day": r"(?i)^" + MONTH_NAMES + r"\.? \d{1,2},? \d{4}$",
 }
+DAY_MONTH = r"^\d{1,2}[/.-]\d{1,2}[/.-](\d{2}|\d{4})$"   # the numeric shapes whose order can be unclear
+ZONE = r"(Z|[+-]\d{2}(:?\d{2})?)$"
+FIRST_NUMBER, LAST_NUMBER, DAY_BEFORE_YEAR = r"^(\d+)", r"(\d+)$", r"(\d{1,2}),? \d{4}$"
 DECIMAL_COMMA = r"^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$"   # 1,50  or  1.234,50
 BOOLEAN_VALUES = ("true", "false", "yes", "no", "y", "n")
 
@@ -68,10 +80,47 @@ def _matches_date(v: str) -> str:
     return "(" + " OR ".join(f"regexp_full_match({v}, {lit(p)})" for p in DATE_FORMATS.values()) + ")"
 
 
+def _month_number(name: str) -> str:
+    """SQL: 1..12 for an English or Dutch month name or its abbreviation."""
+    starts = [("jan",), ("feb",), ("mar", "maa", "mrt"), ("apr",), ("may", "mei"), ("jun",), ("jul",), ("aug",),
+              ("sep",), ("oct", "okt"), ("nov",), ("dec",)]
+    whens = " ".join(f"WHEN left(lower({name}), 3) IN ({', '.join(lit(x) for x in xs)}) THEN {i}"
+                     for i, xs in enumerate(starts, start=1))
+    return f"CASE {whens} END"
+
+
+def _year(y: str) -> str:
+    """SQL: a 2- or 4-digit year as a number; 00-68 -> 20xx, 69-99 -> 19xx, as %y does."""
+    return f"(CASE WHEN length({y}) = 2 THEN CAST({y} AS INTEGER) + CASE WHEN CAST({y} AS INTEGER) <= 68 " \
+           f"THEN 2000 ELSE 1900 END ELSE CAST({y} AS INTEGER) END)"
+
+
+def _ymd(y: str, m: str, d: str) -> str:
+    # through text, so 30 February is NULL (not a date) instead of an error
+    return f"TRY_CAST(printf('%04d-%02d-%02d', {y}, {m}, CAST({d} AS INTEGER)) AS DATE)"
+
+
+def _timestamp_expr(v: str) -> str:
+    """A value with a zone (Z, +01:00) is converted to UTC; a value without one is kept as
+    written. (DuckDB's plain cast drops the zone; a cast with zone uses the computer's zone
+    for values that have none.)"""
+    return f"""CASE WHEN regexp_matches({v}, {lit(ZONE)})
+        THEN CAST(TRY_CAST({v} AS TIMESTAMPTZ) AT TIME ZONE 'UTC' AS TIMESTAMP)
+        ELSE TRY_CAST({v} AS TIMESTAMP) END"""
+
+
 def _date_expr(v: str, slash_month_first: bool) -> str:
     """SQL that turns a text value in any recognised format into a DATE (NULL if not a date)."""
     slash_fmt = "%m/%d/%Y" if slash_month_first else "%d/%m/%Y"
+    short_fmt = "%m/%d/%y" if slash_month_first else "%d/%m/%y"
     f = DATE_FORMATS
+    name = f"regexp_extract({v}, '[A-Za-z]+')"
+    first_num = f"regexp_extract({v}, {lit(FIRST_NUMBER)}, 1)"
+    last_num = f"regexp_extract({v}, {lit(LAST_NUMBER)}, 1)"
+    year4 = f"CAST(regexp_extract({v}, {lit(LAST_NUMBER)}, 1) AS INTEGER)"
+    day_before_year = f"regexp_extract({v}, {lit(DAY_BEFORE_YEAR)}, 1)"
+    day_month_name = _ymd(_year(last_num), _month_number(name), first_num)
+    month_name_day = _ymd(year4, _month_number(name), day_before_year)
     return f"""CASE
         WHEN regexp_full_match({v}, {lit(f['iso_datetime'])}) THEN TRY_CAST(substr({v}, 1, 10) AS DATE)
         WHEN regexp_full_match({v}, {lit(f['iso_date'])}) THEN TRY_CAST({v} AS DATE)
@@ -82,6 +131,10 @@ def _date_expr(v: str, slash_month_first: bool) -> str:
              THEN make_date(CAST(substr({v}, 1, 4) AS INTEGER), CAST(substr({v}, 6, 2) AS INTEGER), 1)
         WHEN regexp_full_match({v}, {lit(f['slash_date'])})
              THEN CAST(try_strptime(replace(replace({v}, '.', '/'), '-', '/'), {lit(slash_fmt)}) AS DATE)
+        WHEN regexp_full_match({v}, {lit(f['short_year'])})
+             THEN CAST(try_strptime(replace(replace({v}, '.', '/'), '-', '/'), {lit(short_fmt)}) AS DATE)
+        WHEN regexp_full_match({v}, {lit(f['day_month_name'])}) THEN {day_month_name}
+        WHEN regexp_full_match({v}, {lit(f['month_name_day'])}) THEN {month_name_day}
     END"""
 
 
@@ -142,9 +195,9 @@ def profile_column(con, table: str, column: str, n_rows: int, s: ProfileSettings
                COUNT(*) FILTER (WHERE TRY_CAST({v} AS DOUBLE) IS NULL
                                   AND regexp_full_match({v}, {lit(DECIMAL_COMMA)})) AS decimal_comma,
                COUNT(*) FILTER (WHERE lower({v}) IN ({', '.join(lit(b) for b in BOOLEAN_VALUES)})) AS boolean,
-               COUNT(*) FILTER (WHERE regexp_full_match({v}, {lit(DATE_FORMATS['slash_date'])})
+               COUNT(*) FILTER (WHERE regexp_full_match({v}, {lit(DAY_MONTH)})
                                   AND TRY_CAST(regexp_extract({v}, '^(\\d+)', 1) AS INTEGER) > 12) AS slash_day_first,
-               COUNT(*) FILTER (WHERE regexp_full_match({v}, {lit(DATE_FORMATS['slash_date'])})
+               COUNT(*) FILTER (WHERE regexp_full_match({v}, {lit(DAY_MONTH)})
                                   AND TRY_CAST(regexp_extract({v}, '^\\d+[/.-](\\d+)', 1) AS INTEGER) > 12) AS slash_month_first,
                {fmt_counts}
         FROM {ident(table)}
@@ -197,17 +250,20 @@ def profile_column(con, table: str, column: str, n_rows: int, s: ProfileSettings
         # them to DATE would silently merge lines that differ only by their time
         out["date"]["has_time"] = bool(con.execute(
             f"SELECT COUNT(*) FROM {ident(table)} WHERE regexp_full_match({v}, {lit(DATE_FORMATS['iso_datetime'])}) "
-            f"AND NOT regexp_matches({v}, '[ T]00:00(:00(\\.0+)?)?$')").fetchall()[0][0])
+            f"AND NOT regexp_matches({v}, '[ T]00:00(:00(\\.0+)?)?(Z|[+-]00(:?00)?)?$')").fetchall()[0][0])
+        out["date"]["zones"] = con.execute(
+            f"SELECT COUNT(*) FROM {ident(table)} WHERE regexp_full_match({v}, {lit(DATE_FORMATS['iso_datetime'])}) "
+            f"AND regexp_matches({v}, {lit(ZONE)})").fetchall()[0][0]
         out["date"]["slash_month_first"] = slash_month_first
         out["date"]["formats_used"] = used
-        if "slash_date" in used and not decided_by_values:
+        if ("slash_date" in used or "short_year" in used) and not decided_by_values:
             out["date"]["ambiguous_day_month"] = True   # every value has day and month <= 12
             out["date"]["date_order"] = s.date_order or "day_first"
             out["date"]["date_order_from"] = "setting" if s.date_order else "default"
             # a written value whose day and month differ, to ask about: 01/02/2026, not 01/01/2026
             parts = f"string_split(regexp_replace({v}, '[.-]', '/', 'g'), '/')"
             ex = con.execute(f"SELECT {v} FROM {ident(table)} WHERE regexp_full_match({v}, "
-                             f"{lit(DATE_FORMATS['slash_date'])}) AND {parts}[1]::INT <> {parts}[2]::INT "
+                             f"{lit(DAY_MONTH)}) AND {parts}[1]::INT <> {parts}[2]::INT "
                              f"ORDER BY {s.row_expr} LIMIT 1").fetchall()
             out["date"]["example"] = ex[0][0] if ex else None
     elif kind in ("text", "boolean", "mixed"):

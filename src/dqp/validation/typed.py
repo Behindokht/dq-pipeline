@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import duckdb
 
-from dqp.profiling.profiler import _date_expr, _number_expr
+from dqp.profiling.profiler import _date_expr, _number_expr, _timestamp_expr
 from dqp.sql import ident
 
 
@@ -34,7 +34,7 @@ def cast_expr(column: str, prof: dict) -> str:
         x = _number_expr(v, decimal_comma=kind == "numeric_decimal_comma")
         return f"CAST({x} AS BIGINT)" if (prof.get("numeric") or {}).get("integers") else x
     if kind == "date" and prof.get("date", {}).get("has_time"):
-        return f"TRY_CAST({v} AS TIMESTAMP)"
+        return _timestamp_expr(v)
     if kind == "date":
         return _date_expr(v, prof.get("date", {}).get("slash_month_first", False))
     if kind == "boolean":

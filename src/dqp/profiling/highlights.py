@@ -59,6 +59,12 @@ def build_highlights(table: str, prof: dict) -> list[dict]:
                 add("attention", f"{name!r}: dates like 03/04/2024 could be day-first or month-first; "
                                  f"read day-first because the setting date_order is not given",
                     f"{base}.date.ambiguous_day_month")
+            if d.get("zones") and d.get("has_time"):
+                all_zoned = d["zones"] == c["non_null"]
+                add("info" if all_zoned else "attention",
+                    f"{name!r}: {d['zones']} time(s) carry a time zone and are converted to UTC"
+                    + ("" if all_zoned else "; the others have no zone and are kept as written, so the column mixes both"),
+                    f"{base}.date.zones")
             if len(d.get("formats_used", {})) > 1:
                 add("info", f"{name!r} mixes date formats: {', '.join(d['formats_used'])}",
                     f"{base}.date.formats_used")
