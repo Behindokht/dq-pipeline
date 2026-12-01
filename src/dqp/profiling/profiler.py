@@ -67,6 +67,7 @@ class ProfileSettings:
     row_expr: str = "rowid + 1"      # how example rows are numbered; "_row" for cleaned tables,
                                      # so row numbers always point at the line in the source file
     date_order: str | None = None    # day_first | month_first, for dates the values do not decide
+    closed_days: str | list = "auto"  # auto (detected) | none | ["Sun", ...]: weekdays without rows by design
 
 
 
@@ -321,6 +322,13 @@ FREQUENCIES = [  # (name, median gap range in days)
 
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DAY_NAMES = dict(zip(DAYS, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], strict=True))
+
+
+def days_text(days: list[str]) -> str:
+    """['Sat', 'Sun'] -> 'Saturday and Sunday'."""
+    names = [DAY_NAMES.get(d, d) for d in days]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def open_days(start, end, weekmask: str) -> pd.DatetimeIndex:
@@ -364,9 +372,14 @@ def _date_stats(con, table, column, v, slash_month_first, s) -> dict:
     median_gap = dates.diff().dt.days.median()
     freq = next((name for name, lo, hi in FREQUENCIES if lo <= median_gap <= hi), "irregular")
     weekmask = None
-    if freq == "daily" and not (dates.dt.day_of_week >= 5).any():
+    stated = s.closed_days if isinstance(s.closed_days, list) else None
+    if freq == "daily" and stated:
+        # the settings say which days are closed: used as said, never guessed
+        weekmask = " ".join(d for d in DAYS if d not in stated)
+        out["closed_days"], out["closed_days_from"] = stated, "setting"
+    elif freq == "daily" and not (dates.dt.day_of_week >= 5).any() and s.closed_days != "none":
         freq, weekmask = "business_daily", "Mon Tue Wed Thu Fri"
-    elif freq == "daily":
+    elif freq == "daily" and s.closed_days != "none":
         # a weekday with no row in three or more weeks is a closed day (a shop shut on Sundays),
         # not a gap; documented in the note so it is never hidden
         chances = pd.date_range(dates.iloc[0], dates.iloc[-1]).day_of_week.value_counts()
@@ -374,7 +387,7 @@ def _date_stats(con, table, column, v, slash_month_first, s) -> dict:
         closed = [d for d in range(7) if d not in seen and chances.get(d, 0) >= 3]
         if closed:
             weekmask = " ".join(DAYS[d] for d in range(7) if d not in closed)
-            out["closed_days"] = [DAYS[d] for d in closed]
+            out["closed_days"], out["closed_days_from"] = [DAYS[d] for d in closed], "detected"
     out["frequency"] = freq
     out["median_gap_days"] = float(median_gap)
     if freq == "irregular":
@@ -385,7 +398,9 @@ def _date_stats(con, table, column, v, slash_month_first, s) -> dict:
         expected = len(open_days(dates.iloc[0], dates.iloc[-1], weekmask))
         steps = pd.Series([len(open_days(a, b, weekmask)) - 1 for a, b in pairwise(dates)])
         out["note"] = ("public holidays count as missing business days" if freq == "business_daily" else
-                       f"no rows on any {' or '.join(out['closed_days'])} between {out['min']} and {out['max']}: "
+                       f"{days_text(out['closed_days'])} counted as closed, not as gaps, as the settings say"
+                       if out.get("closed_days_from") == "setting" else
+                       f"no rows on any {days_text(out['closed_days'])} between {out['min']} and {out['max']}: "
                        "counted as closed days, not as gaps")
     else:
         idx = _period_index(dates, freq).drop_duplicates().reset_index(drop=True)

@@ -11,6 +11,7 @@ import yaml
 from dqp.config import CONFIG_VERSION, DatasetConfig
 from dqp.init.detect import InitError
 from dqp.init.suggest import Analysis, Suggestion, analyse
+from dqp.profiling.profiler import days_text
 
 
 def build_config(path: str | Path, name: str | None = None) -> tuple[str, list[str]]:
@@ -50,7 +51,7 @@ def _render(an: Analysis) -> str:
           + ["#   - " + yaml.safe_dump(h, default_flow_style=True, sort_keys=False, allow_unicode=True).strip()
              for h in an.hidden_sheets] if an.hidden_sheets else []),
         "",
-        *(_date_question(an) if an.ambiguous_dates else []),
+        *_profiling_block(an),
     ]
     def by(sec: str) -> list[Suggestion]:
         return [s for s in an.suggestions if s.section == sec]
@@ -92,14 +93,27 @@ def _render(an: Analysis) -> str:
     return "\n".join(out) + "\n"
 
 
-def _date_question(an: Analysis) -> list[str]:
-    ex = an.date_example() or "01/02/2026"
-    return ["# Every date in " + ", ".join(an.ambiguous_dates) + " has day and month 12 or less, so the values do",
-            f"# not say whether {ex} is day/month or month/day. Answer it (the file does not load until then):",
-            "#   day_first   (day/month, e.g. the Netherlands, UK)   or   month_first   (month/day, e.g. the US)",
-            "profiling:",
-            f"  date_order: '{an.date_order or '?'}'",
-            ""]
+def _profiling_block(an: Analysis) -> list[str]:
+    """The questions about dates: day or month first, and which weekdays have no rows."""
+    lines = []
+    if an.ambiguous_dates:
+        ex = an.date_example() or "01/02/2026"
+        lines += ["# Every date in " + ", ".join(an.ambiguous_dates) + " has day and month 12 or less, so the values do",
+                  f"# not say whether {ex} is day/month or month/day. Answer it (the file does not load until then):",
+                  "#   day_first   (day/month, e.g. the Netherlands, UK)   or   month_first   (month/day, e.g. the US)"]
+    closed = an.closed_days if an.closed_days is not None else an.detected_closed_days
+    if closed and closed != "none":
+        days = days_text(closed)
+        lines += [f"# No rows on any {days} in the file: counted as closed days, not as gaps. If {days} should",
+                  "# have rows (a feed that also runs then), write closed_days: none, so a missing day is a gap."]
+    if not lines and not an.date_order:
+        return []
+    out = [*lines, "profiling:"]
+    if an.ambiguous_dates or an.date_order:
+        out.append(f"  date_order: '{an.date_order or '?'}'")
+    if closed:
+        out.append(f"  closed_days: {closed if closed == 'none' else '[' + ', '.join(closed) + ']'}")
+    return [*out, ""]
 
 
 def _step_lines(s: Suggestion) -> list[str]:

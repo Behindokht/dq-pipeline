@@ -411,3 +411,14 @@ def test_a_hidden_sheet_can_be_ticked_in():
     at.button(key="reread").click().run()
     assert not at.exception
     assert set(at.session_state.an.profiles) == {"raw_book__sales", "raw_book__lookup"}
+
+
+def test_closed_days_can_be_turned_into_gaps():
+    at = analyse_example(start())                       # the example shop is shut on Sundays
+    box = at.checkbox(key="closed_none")
+    assert "no rows on any Sunday" in box.label and box.value is False
+    box.check().run()
+    an = at.session_state.an
+    assert an.closed_days == "none" and an.config()["profiling"] == {"closed_days": "none"}
+    at.checkbox(key="closed_none").uncheck().run()
+    assert at.session_state.an.config()["profiling"] == {"closed_days": ["Sun"]}

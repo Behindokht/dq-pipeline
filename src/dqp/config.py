@@ -160,6 +160,30 @@ class ProfilingConfig(_Strict):
         None, description="How to read dates like 01/02/2026 when the values do not tell (no day above 12): "
                           "day_first (1 February) or month_first (January 2). Unset: day first, with a warning.")
 
+    closed_days: str | list[str] = Field(
+        "auto", description="Weekdays without rows by design (a shop shut on Sundays): auto (detected: a weekday "
+                            "with no row in 3 or more weeks), a list such as [Sun] or [Sat, Sun], or none "
+                            "(every day should have rows).")
+
+    @field_validator("closed_days")
+    @classmethod
+    def _closed(cls, v):
+        days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        if v in ("auto", "none"):
+            return v
+        if isinstance(v, str):
+            v = [v]
+        out = []
+        for d in v:
+            hit = next((x for x in days if str(d).strip().lower()[:3] == x.lower()), None)
+            if hit is None:
+                raise ValueError(f"closed_days: {d!r} is not a weekday; use Mon, Tue, Wed, Thu, Fri, Sat or Sun, "
+                                 f"or auto, or none")
+            out.append(hit)
+        if len(set(out)) == 7:
+            raise ValueError("closed_days: a business closed on every day has no days to check")
+        return sorted(set(out), key=days.index)
+
     @field_validator("date_order")
     @classmethod
     def _order(cls, v):
@@ -263,7 +287,7 @@ class Rule(_Strict):
         return _no_swallowing_comment(v)
 
 
-GENERIC_CHECKS = ("date_order_known", "table_not_empty", "no_duplicate_rows", "values_fit_type", "no_empty_columns",
+GENERIC_CHECKS = ("closed_days_known", "date_order_known", "table_not_empty", "no_duplicate_rows", "values_fit_type", "no_empty_columns",
                   "no_duplicate_dates", "no_missing_periods")
 
 

@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-362 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+368 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -524,8 +524,10 @@ Found by testing on purpose, kept here so nothing is overclaimed:
 - **`dqp init`** recognises numeric tables (header above rows of numbers and dates) and text tables
   (rows of short labels at a similar width). A sheet of long sentences is treated as notes.
 - **Closed days:** in daily data, a weekday with no row at all in three or more weeks (a shop shut on
-  Sundays) is counted as a closed day, not a gap; the check says so in its result line. A series
-  that really is missing every Sunday is therefore reported as closed on Sundays, not as having gaps.
+  Sundays) is counted as a closed day, not a gap. Detected closed days get a check of their own
+  (`closed_days_known`, INFO) that says so; `dqp init` and the GUI state them in the settings
+  (`profiling: closed_days: [Sun]`), so the next file is not guessed again. A feed that should have
+  rows every day sets `closed_days: none`: then a missing Sunday is a gap. The GUI asks with a tick box.
 - **Frequency detection** uses the median gap between dates. A series with very large gaps
   (fewer rows than missing periods) is reported as `irregular` and its gaps are not listed.
 - **Outliers** use the IQR rule on levels, so a price that trends upward is flagged as an

@@ -5,7 +5,8 @@ Two kinds of checks, both returning PASS / WARN / FAIL (or INFO, ERROR):
   generic  - run on every table automatically, built from the profile:
              table_not_empty, no_duplicate_rows, values_fit_type,
              no_empty_columns, no_duplicate_dates, no_missing_periods,
-             date_order_known (dates like 01/02/2026 read the way the config says)
+             date_order_known (dates like 01/02/2026 read the way the config says),
+             closed_days_known (weekdays without rows: stated in the config, or only detected)
   rules    - written by the user in the dataset config (see config.Rule)
 
 Every check reports how many rows failed, how many were checked, and example
@@ -24,9 +25,11 @@ from dataclasses import asdict, dataclass, field
 import duckdb
 
 from dqp.config import Rule, ValidationConfig
+from dqp.profiling.profiler import days_text
 from dqp.sql import ident
 
 GENERIC_DEFAULTS = {
+    "closed_days_known": "info",
     "date_order_known": "warn",
     "table_not_empty": "fail",
     "no_duplicate_rows": "warn",
@@ -139,6 +142,13 @@ def generic_checks(con, target: Target, prof: dict, cfg: ValidationConfig, max_e
 
     for col, c in prof["columns_profile"].items():
         d = c.get("date") or {}
+        if d.get("closed_days"):
+            detected = d.get("closed_days_from") == "detected"
+            days = days_text(d["closed_days"])
+            add("closed_days_known", f"closed days in {col!r} are known", int(detected),
+                f"no rows on any {days}: counted as closed, not as gaps. Detected, not stated: if {days} should have "
+                f"rows, set profiling.closed_days: none (or list the closed days to confirm)" if detected else
+                f"{days} counted as closed, as profiling.closed_days says", None, 1)
         if d.get("ambiguous_day_month"):
             guessed = d.get("date_order_from") == "default"
             add("date_order_known", f"day and month in {col!r} are known", int(guessed),

@@ -11,6 +11,7 @@ from dqp.gui.common import DELIMITERS, local_source, nav, preview, show_error, s
 from dqp.gui.helpers import parse_rows
 from dqp.init import Analysis, profile_source, suggest
 from dqp.profiling.highlights import build_highlights
+from dqp.profiling.profiler import days_text
 
 
 def step_layout(an: Analysis) -> None:
@@ -59,7 +60,8 @@ def step_layout(an: Analysis) -> None:
                 try:
                     an.source = new
                     with st.spinner("Reading again…"):
-                        an.profiles = profile_source(local_source(an), an.dataset, date_order=an.date_order)
+                        an.profiles = profile_source(local_source(an), an.dataset, date_order=an.date_order,
+                                                     closed_days=an.closed_days)
                         an.suggestions, an.final_names = suggest(an.profiles)
                     ss.pop("preview", None)
                     st.rerun()
@@ -68,6 +70,8 @@ def step_layout(an: Analysis) -> None:
 
     if an.ambiguous_dates:
         ask_date_order(an)
+    if an.detected_closed_days or an.closed_days == "none":
+        ask_closed_days(an)
 
     if "preview" not in ss:
         ss.preview = preview(an)
@@ -105,7 +109,25 @@ def ask_date_order(an: Analysis) -> None:
     if choice and choice != an.date_order:
         an.date_order = choice
         with st.spinner("Reading the dates again…"):
-            an.profiles = profile_source(local_source(an), an.dataset, date_order=choice)
+            an.profiles = profile_source(local_source(an), an.dataset, date_order=choice, closed_days=an.closed_days)
             an.suggestions, an.final_names = suggest(an.profiles)
         ss.pop("preview", None)
+        st.rerun()
+
+
+def ask_closed_days(an: Analysis) -> None:
+    """Weekdays without any row: closed (a shop on Sundays) or missing (a feed that broke)?"""
+    days = days_text(an.detected_closed_days or ss.get("closed_seen", []))
+    ss.closed_seen = an.detected_closed_days or ss.get("closed_seen", [])
+    st.markdown("### Days without rows")
+    should = st.checkbox(f"There are no rows on any {days}. Tick this if {days} should have rows: then a missing "
+                         f"{days} counts as a gap, not as a closed day.", value=an.closed_days == "none",
+                         key="closed_none")
+    want = "none" if should else None
+    if want != an.closed_days:
+        an.closed_days = want
+        with st.spinner("Reading the dates again…"):
+            an.profiles = profile_source(local_source(an), an.dataset, date_order=an.date_order,
+                                         closed_days=an.closed_days)
+            an.suggestions, an.final_names = suggest(an.profiles)
         st.rerun()

@@ -49,6 +49,14 @@ class Analysis:
     final_names: dict = field(default_factory=dict)   # raw table -> {column: name after suggested cleaning}
     date_order: str | None = None                     # day_first | month_first, once a person said so
     hidden_sheets: list = field(default_factory=list) # sheet specs left out because hidden in the workbook
+    closed_days: str | list | None = None             # None: as detected; "none"; or ["Sun", ...] a person set
+
+    @property
+    def detected_closed_days(self) -> list[str] | None:
+        """The weekdays without rows, when every daily date column agrees on them."""
+        found = {tuple(cp["date"]["closed_days"]) for p in self.profiles.values()
+                 for cp in p["columns_profile"].values() if (cp.get("date") or {}).get("closed_days")}
+        return list(next(iter(found))) if len(found) == 1 else None
 
     @property
     def ambiguous_dates(self) -> list[str]:
@@ -71,6 +79,9 @@ class Analysis:
         cfg["sources"] = [self.source]
         if self.date_order or self.ambiguous_dates:
             cfg["profiling"] = {"date_order": self.date_order or "?"}   # '?': not answered yet, does not load
+        closed = self.closed_days if self.closed_days is not None else self.detected_closed_days
+        if closed:                     # stated, so next month's file is not guessed again
+            cfg.setdefault("profiling", {})["closed_days"] = closed
         for s in accepted or []:
             if s.section == "text_columns":
                 cfg.setdefault("text_columns", {}).setdefault(s.table, []).extend(s.config)
@@ -136,13 +147,13 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
 
 
 def profile_source(source: dict, dataset: str, notes: list[str] | None = None,
-                   date_order: str | None = None) -> dict:
+                   date_order: str | None = None, closed_days: str | list | None = None) -> dict:
     """Load one source block (csv or excel) into memory and profile its tables."""
     cfg = DatasetConfig.model_validate({"dataset": dataset, "sources": [source]})   # fails loudly if init got it wrong
     con = duckdb.connect()
     try:
         loads = load_source(cfg.sources[0], con)
-        settings = ProfileSettings(date_order=date_order)
+        settings = ProfileSettings(date_order=date_order, closed_days=closed_days or "auto")
         profiles = {ld.table: profile_table(con, ld.table, settings) for ld in loads if ld.table}
         for t, prof in profiles.items():
             _footer_facts(con, t, prof)
