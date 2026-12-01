@@ -198,8 +198,11 @@ def detect_header_rows(grid: pd.DataFrame) -> tuple[list[int] | None, str]:
         return filled[i] >= max(2, 0.5 * width) and typed_share(i) >= 0.5
 
     n = len(kinds)
+    # two data rows in a row start the block: a small table (two regions and a totals row
+    # of formulas) is still a table
     start = next((i for i in range(n) if data_like(i)
-                  and sum(data_like(j) for j in range(i + 1, min(i + 4, n))) >= min(2, n - i - 1)), None)
+                  and ((i + 1 < n and data_like(i + 1))
+                       or sum(data_like(j) for j in range(i + 1, min(i + 4, n))) >= min(2, n - i - 1))), None)
     if start is None:
         return _text_table(filled, width, lengths)
     # the first data rows of a series are often sparse (a level but no return yet):
