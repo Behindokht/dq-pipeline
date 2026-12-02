@@ -54,6 +54,8 @@ def answer(text, finish="stop"):
 
 @pytest.fixture
 def gemini(monkeypatch):
+    import dqp.summary.llm as llm
+    monkeypatch.setattr(llm, "WAITS", (0, 0, 0))             # no real waiting in tests
     servers = []
 
     def start(*replies):
@@ -104,7 +106,7 @@ def test_the_request_and_a_good_answer(gemini, tmp_path):
     ((200, {"candidates": []}), "unexpected response"),
 ])
 def test_every_failure_falls_back_to_the_template_and_says_why(gemini, tmp_path, reply, why):
-    g = gemini(reply, reply)                              # the retry gets the same
+    g = gemini(*[reply] * 8)                              # every try gets the same
     log = run(setup(tmp_path, summary={"provider": "gemini", "base_url": g.url,
                                        "key_columns": {"prices": ["price"]}}))
     s = summary_json(log)
@@ -116,4 +118,34 @@ def test_the_client_itself_raises_on_a_cut_off_answer(gemini):
     g = gemini(answer("partial", "length"))
     client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
     with pytest.raises(LLMError, match="cut off"):
+        client.complete("s", "u")
+
+
+def test_a_busy_model_is_asked_again(gemini, monkeypatch):
+    import dqp.summary.llm as llm
+    monkeypatch.setattr(llm, "WAITS", (0, 0, 0))
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    busy = (503, {"error": {"code": 503, "message": "This model is currently experiencing high demand."}})
+    g = gemini(busy, busy, answer("fine"))
+    client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
+    assert client.complete("s", "u") == "fine" and len(g.requests) == 3
+
+
+def test_a_wrong_key_is_not_asked_again(gemini, monkeypatch):
+    import dqp.summary.llm as llm
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    g = gemini((400, {"error": {"code": 400, "message": "API key not valid."}}))
+    client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
+    with pytest.raises(LLMError, match="API key not valid"):
+        client.complete("s", "u")
+    assert len(g.requests) == 1
+
+
+def test_still_busy_after_every_try_says_so(gemini, monkeypatch):
+    import dqp.summary.llm as llm
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    busy = (503, {"error": {"code": 503, "message": "high demand"}})
+    g = gemini(*[busy] * 4)
+    client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
+    with pytest.raises(LLMError, match=r"HTTP 503 .* \(after 4 tries\)"):
         client.complete("s", "u")

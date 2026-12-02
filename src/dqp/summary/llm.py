@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import ClassVar
@@ -36,17 +37,33 @@ class LLMClient:
         raise NotImplementedError
 
 
-def _post(url: str, headers: dict, body: dict, timeout: int = 120) -> dict:
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"content-type": "application/json", **headers})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read())
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:300]
-        raise LLMError(f"HTTP {exc.code} from {url}: {detail}") from None
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise LLMError(f"could not reach {url}: {exc}") from None
+TEMPORARY = {429, 500, 502, 503, 504}     # busy or overloaded: worth asking again
+WAITS = (5, 15, 40)                       # seconds before each new try
+
+
+def _post(url: str, headers: dict, body: dict, timeout: int = 120, waits: tuple | None = None) -> dict:
+    """POST and return the JSON answer. A temporary refusal (overloaded, rate limit) is
+    tried again after a growing wait, or after the server's own Retry-After when it is
+    short; a lasting one (wrong key, bad request) is not."""
+    data = json.dumps(body).encode()
+    waits = WAITS if waits is None else waits            # looked up at call time
+    for attempt in range(len(waits) + 1):
+        req = urllib.request.Request(url, data=data, method="POST",
+                                     headers={"content-type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:300]
+            if exc.code not in TEMPORARY or attempt == len(waits):
+                tries = f" (after {attempt + 1} tries)" if attempt else ""
+                raise LLMError(f"HTTP {exc.code} from {url}{tries}: {detail}") from None
+            after = exc.headers.get("retry-after") if exc.headers else None
+            wait = float(after) if after and after.isdigit() and int(after) <= 60 else waits[attempt]
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise LLMError(f"could not reach {url}: {exc}") from None
+        time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 class AnthropicClient(LLMClient):

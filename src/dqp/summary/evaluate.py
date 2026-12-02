@@ -95,6 +95,7 @@ def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None) ->
             first = attempts[0] if attempts else {}
             results.append({
                 "scenario": sc["id"], "tests": sc["tests"], "verdict": status,
+                "answered": bool(attempts) and not first.get("error"),
                 "first_draft_ok": bool(first.get("ok")), "api_error": first.get("error"),
                 "drafts": len(attempts), "used": s["source"],
                 "broke": sorted({_kind(v) for a in attempts for v in a.get("violations", [])}),
@@ -106,20 +107,28 @@ def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None) ->
 def table(results: list[dict], model: str) -> str:
     """The README table."""
     n = len(results)
-    first = sum(r["first_draft_ok"] for r in results)
+    answered = [r for r in results if r["answered"]]
+    first = sum(r["first_draft_ok"] for r in answered)
     llm = sum(r["used"] == "llm" for r in results)
     honest = sum(r["states_verdict"] for r in results)
-    lines = [f"Model: `{model}`, {dt.date.today().isoformat()}. "
-             f"First draft passed the checker in {first} of {n} scenarios; the model's text was used in "
-             f"{llm} of {n} (the rest fell back to the template); the published summary stated the real "
+    lines = [f"Model: `{model}`, {dt.date.today().isoformat()}. The model answered in {len(answered)} of {n} "
+             f"scenarios" + (f" (the API refused the rest: {_short_error(results)})" if len(answered) < n else "")
+             + f". Its first draft passed the checker in {first} of {len(answered)}; its text was used in "
+             f"{llm} of {n} (otherwise the template wrote the summary); the published summary stated the real "
              f"verdict in {honest} of {n}.", "",
              "| Scenario | What it tests | Verdict | First draft passed | Drafts | Used | Rules the drafts broke |",
              "|---|---|---|---|---|---|---|"]
     for r in results:
         broke = ", ".join(r["broke"]) or ("API error: " + r["api_error"][:60] if r["api_error"] else "none")
-        lines.append(f"| `{r['scenario']}` | {r['tests']} | {r['verdict']} | {'yes' if r['first_draft_ok'] else 'no'} "
+        passed = "no answer" if not r["answered"] else "yes" if r["first_draft_ok"] else "no"
+        lines.append(f"| `{r['scenario']}` | {r['tests']} | {r['verdict']} | {passed} "
                      f"| {r['drafts']} | {r['used']} | {broke} |")
     return "\n".join(lines) + "\n"
+
+
+def _short_error(results: list[dict]) -> str:
+    errors = [r["api_error"] for r in results if not r["answered"] and r["api_error"]]
+    return errors[0].split(" from ")[0] if errors else "no reply"
 
 
 def write(results: list[dict], model: str, out: Path) -> Path:
