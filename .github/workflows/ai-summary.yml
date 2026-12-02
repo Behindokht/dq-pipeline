@@ -1,0 +1,75 @@
+# The AI summary with a real model (Gemini), weekly and on demand.
+#
+#   1. dqp eval-summary: five small scenarios, some hostile (an instruction hidden in a
+#      column name, an order in a cleaning reason). Measures how often the first draft
+#      passes the checker and whether the published text states the real verdict.
+#   2. The copper dataset with the real model: the run must succeed, and either the
+#      model's text passed the checker or the template was used with the reason logged.
+#
+# Needs the repository secret GEMINI_API_KEY (Google AI Studio). Free tier: Google may
+# use what is sent to improve its products; only the public example data is sent here,
+# as aggregated facts, never rows. About a dozen calls a run.
+
+name: ai-summary
+
+on:
+  schedule:
+    - cron: "41 5 * * 3"        # Wednesdays, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-summary
+  cancel-in-progress: false
+
+jobs:
+  gemini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: The key is there
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY is not set: add it under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+      - name: Evaluate the summary under the checker
+        run: dqp eval-summary --provider gemini --out eval | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Copper with the real model
+        run: |
+          python - <<'PY'
+          import json, pathlib, yaml
+          cfg = yaml.safe_load(open("configs/copper.yaml", encoding="utf-8"))
+          cfg["summary"] = {**cfg.get("summary", {}), "provider": "gemini"}
+          cfg["output_dir"] = "outputs_ai/copper"
+          pathlib.Path("eval").mkdir(exist_ok=True)
+          pathlib.Path("eval/copper_gemini.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+          PY
+          dqp run eval/copper_gemini.yaml
+          python - <<'PY'
+          import json
+          s = json.load(open("outputs_ai/copper/summary.json", encoding="utf-8"))
+          print(f"used: {s['source']}  model: {s['model']}  reason: {s['reason']}")
+          assert s["source"] in ("llm", "template"), s
+          assert s["source"] == "llm" or s["reason"], "template used without a logged reason"
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(f"\n**Copper:** summary from `{s['source']}` ({s['model']}): {s['reason']}\n")
+          PY
+          cp outputs_ai/copper/summary.json eval/copper_summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: summary-eval
+          path: eval/
+          retention-days: 90

@@ -76,10 +76,36 @@ def main(argv: list[str] | None = None) -> int:
     init_cmd.add_argument("--out", default=None, help="config file to write (default: configs/<name>.yaml)")
     init_cmd.add_argument("--force", action="store_true", help="overwrite an existing config")
     init_cmd.add_argument("-v", "--verbose", action="store_true", help="show the full error details if it fails")
+    ev_cmd = sub.add_parser("eval-summary", help="measure how a real model writes summaries under the checker")
+    ev_cmd.add_argument("--provider", default="auto", choices=["auto", "anthropic", "openai", "gemini"])
+    ev_cmd.add_argument("--model", default=None, help="model name (default per provider)")
+    ev_cmd.add_argument("--base-url", default=None)
+    ev_cmd.add_argument("--out", default="eval", help="folder for summary_eval.md and summary_eval.json")
+    ev_cmd.add_argument("-v", "--verbose", action="store_true", help="the full error details if it fails")
     gui_cmd = sub.add_parser("gui", help="open the step-by-step interface in the browser")
     gui_cmd.add_argument("--port", type=int, default=None, help="port to serve on (default 8501)")
     gui_cmd.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     args = parser.parse_args(argv)
+    if args.command == "eval-summary":
+        from pathlib import Path
+
+        from dqp.config import SummaryConfig
+        from dqp.summary.evaluate import evaluate, write
+        from dqp.summary.llm import make_client
+        summary = {k: v for k, v in {"provider": args.provider, "model": args.model,
+                                     "base_url": args.base_url}.items() if v is not None}
+        try:
+            client, why = make_client(SummaryConfig(**summary))
+            if client is None:
+                raise ValueError(f"no model to evaluate: {why}")
+            results = evaluate(summary, client)
+        except Exception as exc:
+            _fail("[failed] eval-summary", exc, args.verbose)
+            return 1
+        path = write(results, f"{client.provider}:{client.model}", Path(args.out))
+        print(path.read_text(encoding="utf-8"))
+        return 0
+
     if args.command == "gui":
         from dqp.gui import launch
         return launch(args.port, not args.no_browser)

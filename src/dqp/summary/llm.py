@@ -1,4 +1,4 @@
-"""Minimal LLM clients: Anthropic and any OpenAI-compatible API.
+"""Minimal LLM clients: Anthropic, Gemini, and any OpenAI-compatible API.
 
 Standard library only (urllib), so the pipeline has no extra dependency and the
 provider is swappable by config. API keys come from environment variables
@@ -14,9 +14,12 @@ import json
 import os
 import urllib.error
 import urllib.request
+from typing import ClassVar
 
-DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
-DEFAULT_MODEL = {"anthropic": "claude-sonnet-5-5"}
+DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+DEFAULT_MODEL = {"anthropic": "claude-sonnet-5-5", "gemini": "gemini-3.8-flash"}
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+AUTO_ORDER = ["anthropic", "openai", "gemini"]
 
 
 class LLMError(RuntimeError):
@@ -70,21 +73,43 @@ class OpenAICompatibleClient(LLMClient):
         super().__init__(model)
         self.api_key, self.url = api_key, (base_url or "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
 
+    extra: ClassVar[dict] = {}           # provider-specific request fields (read only)
+
     def complete(self, system: str, user: str, max_tokens: int = 2000) -> str:
         data = _post(self.url, {"authorization": f"Bearer {self.api_key}"},
-                     {"model": self.model, "max_tokens": max_tokens, "temperature": 0,
+                     {"model": self.model, "max_tokens": max_tokens, "temperature": 0, **self.extra,
                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
         try:
-            return data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            text = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise LLMError(f"unexpected response: {str(data)[:300]}") from None
+        if choice.get("finish_reason") == "length":
+            raise LLMError("the answer was cut off at the token limit")
+        if not (text or "").strip():
+            raise LLMError(f"empty answer (finish_reason {choice.get('finish_reason')!r})")
+        return text
+
+
+class GeminiClient(OpenAICompatibleClient):
+    """Gemini through Google's OpenAI-compatible endpoint. Its token limit covers the
+    model's thinking as well as the answer, and an unset effort means medium; a summary
+    from a fact pack needs little of it. So: low effort, and more room in total."""
+    provider = "gemini"
+    extra: ClassVar[dict] = {"reasoning_effort": "low"}
+
+    def __init__(self, api_key: str, model: str, base_url: str | None = None):
+        super().__init__(api_key, model, base_url or GEMINI_URL)
+
+    def complete(self, system: str, user: str, max_tokens: int = 2000) -> str:
+        return super().complete(system, user, max(max_tokens * 4, 8000))
 
 
 def make_client(cfg) -> tuple[LLMClient | None, str]:
     """Return (client, why). client is None when the template should be used."""
     if cfg.provider == "none":
         return None, "summary.provider is 'none'"
-    candidates = [cfg.provider] if cfg.provider != "auto" else ["anthropic", "openai"]
+    candidates = [cfg.provider] if cfg.provider != "auto" else AUTO_ORDER
     for provider in candidates:
         env = cfg.api_key_env or DEFAULT_KEY_ENV[provider]
         key = os.environ.get(env)
@@ -93,7 +118,7 @@ def make_client(cfg) -> tuple[LLMClient | None, str]:
         model = cfg.model or DEFAULT_MODEL.get(provider)
         if not model:
             return None, f"summary.model must be set for provider {provider!r}"
-        cls = AnthropicClient if provider == "anthropic" else OpenAICompatibleClient
+        cls = {"anthropic": AnthropicClient, "gemini": GeminiClient}.get(provider, OpenAICompatibleClient)
         return cls(key, model, cfg.base_url), f"{provider} ({model}), key from ${env}"
     envs = ", ".join("$" + (cfg.api_key_env or DEFAULT_KEY_ENV[p]) for p in candidates)
     return None, f"no API key found ({envs} not set)"

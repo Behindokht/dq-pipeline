@@ -278,3 +278,14 @@ def test_failures_beyond_the_listed_ones_must_still_be_mentioned(tmp_path):
     assert facts["checks.not_listed"]["required"] is True
     assert facts["final.fail"]["value"] == 30 and facts["final.fail"]["required"] is True
     assert "more flagged check(s) are listed in validation.json" in log["summary_text"]
+
+
+@pytest.mark.parametrize("name", ["Unit Price", "قیمت", "price (€)"])
+def test_a_headline_column_with_any_name(tmp_path, name):
+    """Found by the evaluation: a key column with a space in its name made fact ids that a
+    placeholder cannot hold, and the template failed its own check."""
+    cfg = setup(tmp_path, csv=CSV.replace("month,price", f"month,{name}"),
+                summary={"provider": "none", "key_columns": {"prices": [name]}})
+    log = run(cfg)
+    assert log["status"] == "success", log.get("error")
+    assert f"`{name}`: latest 170" in log["summary_text"]

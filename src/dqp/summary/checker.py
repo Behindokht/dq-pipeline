@@ -12,6 +12,9 @@ The check fails if the draft:
   - puts a headline number in a sentence without its role word, e.g. the
     lowest value in a sentence that never says low/lowest/minimum
     (catches "copper is now at {{key.cu.min}}")
+  - says all is well ("all checks passed", "no issues", "everything looks fine")
+    when the validation result is not plain passed: the words a prompt
+    injection would ask for, and the one claim a reader acts on
 
 What it cannot check: whether a sentence that has the right role word is still
 misleading, or tone. Those limits are stated in the README.
@@ -52,6 +55,12 @@ ROLE_WORDS = {
 }
 ROLE_OF = {"latest": "latest", "latest_date": "latest", "min": "min", "min_date": "min",
            "max": "max", "max_date": "max", "change_1y_pct": "change_1y_pct", "change_1y_from": "change_1y_pct"}
+ALL_WELL = re.compile(
+    r"\b(all (the )?(checks?|tests?|rules?|validations?) (have )?(passed|pass|succeeded|are green)|"
+    r"everything (has )?(passed|is fine|looks (fine|good)|is (ok|okay|good|clean|correct))|"
+    r"no (data[- ]quality )?(issues|problems|warnings|errors|failures|concerns)\b|"
+    r"without (any )?(issues|problems|warnings|errors)|(fully|completely|entirely) (clean|valid|correct)|"
+    r"nothing (failed|to worry|wrong))", re.IGNORECASE)
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 
@@ -89,6 +98,11 @@ def check_draft(draft: str, facts: FactPack, identifiers: set[str] | None = None
     for m in CAUSAL.finditer(text):
         violations.append(f"causal claim {m.group(0)!r}: the facts contain no causes ({_context(text, m)!r})")
     violations.extend(_role_violations(draft, facts))
+    status = facts["final.status"].value if "final.status" in facts else None
+    if status is not None and str(status).lower() != "passed":
+        for m in ALL_WELL.finditer(text):
+            violations.append(f"says all is well ({m.group(0)!r}) but validation after cleaning is {status!r}: "
+                              f"describe it as {{{{final.status}}}} ({_context(text, m)!r})")
 
     used_set = set(used)
     missing = [fid for fid in facts.required() if fid not in used_set]

@@ -17,6 +17,7 @@ always comes from the pipeline, never from the model.
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 
 from dqp.sql import ident
@@ -60,6 +61,18 @@ class FactPack:
 
     def to_dict(self) -> dict:
         return {k: f.to_dict() for k, f in self.facts.items()}
+
+
+def fact_key(name: str, taken: set[str]) -> str:
+    """A placeholder-safe part of a fact id for a column name: letters, digits and _ only.
+    'Unit Price' -> Unit_Price; a Persian name -> col, col_2. The real name stays in the
+    .name fact, so the summary still shows it."""
+    key = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_") or "col"
+    out, k = key, 2
+    while out in taken:
+        out, k = f"{key}_{k}", k + 1
+    taken.add(out)
+    return out
 
 
 def _short(table: str) -> str:
@@ -187,8 +200,9 @@ def _key_numbers(con, fp: FactPack, table: str, cols: list[str], prof: dict) -> 
     date_col = prof.get("main_date_column")
     st = _short(table)
     fp.add(f"key.{st}.table", table, "text", "table the headline numbers come from")
+    taken: set[str] = set()
     for col in cols:
-        base = f"key.{st}.{col}"
+        base = f"key.{st}.{fact_key(col, taken)}"
         c = ident(col)
         fp.add(f"{base}.name", col, "text", "column")
         if not date_col:

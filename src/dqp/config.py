@@ -423,10 +423,12 @@ class SummaryConfig(_Strict):
     """Layer 5: the plain-language summary.
 
     provider auto: use Anthropic if ANTHROPIC_API_KEY is set, else an
-    OpenAI-compatible API if OPENAI_API_KEY is set, else the template.
+    OpenAI-compatible API if OPENAI_API_KEY is set, else Gemini if GEMINI_API_KEY
+    is set, else the template.
     API keys are read from environment variables only, never from this file."""
-    provider: Literal["auto", "none", "anthropic", "openai"] = "auto"
-    model: str | None = Field(None, description="Model name; anthropic defaults to claude-sonnet-5-5.")
+    provider: Literal["auto", "none", "anthropic", "openai", "gemini"] = "auto"
+    model: str | None = Field(None, description="Model name; anthropic defaults to claude-sonnet-5-5, "
+                                                "gemini to gemini-3.8-flash.")
     base_url: str | None = Field(None, description="For OpenAI-compatible servers (Azure, Ollama, ...).")
     api_key_env: str | None = Field(None, description="Env var holding the key; default per provider.")
     max_retries: int = Field(1, ge=0, le=3, description="Retries with the checker's feedback before falling back.")
