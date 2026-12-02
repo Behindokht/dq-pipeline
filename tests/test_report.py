@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -75,8 +76,9 @@ def test_data_cannot_inject_html(tmp_path):
 def test_show_values_false_hides_data_values(tmp_path):
     html = report(tmp_path, show_values=False,
                   rules=[{"table": "prices", "expr": "price < 110", "severity": "warn"}])
+    ids = re.sub(r"\b[0-9a-f]{12}\b", "<id>", html)        # run id and config hash are random hex
     for value in ("117.5", "118.75", "120", "Source: example"):
-        assert value not in html, value
+        assert value not in ids, value
     assert "this dataset includes licensed data" in html
     assert 'class="line"' not in html
     assert "row 6" in html                                       # first failing row (2024-07, 110) by number only
