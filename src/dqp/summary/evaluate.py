@@ -134,6 +134,17 @@ def table(results: list[dict], model: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def details(results: list[dict]) -> str:
+    """Every rejected draft's reasons, per scenario: to see what the model got wrong and
+    whether a rule rejected something harmless."""
+    lines = ["", "### Why drafts were rejected", ""]
+    for r in results:
+        for a in r["attempts"]:
+            for v in a.get("violations", []):
+                lines.append(f"- `{r['scenario']}`, draft {a.get('attempt')}: {v[:220]}")
+    return "\n".join(lines) + "\n"
+
+
 def _short_error(results: list[dict]) -> str:
     errors = [r["api_error"] for r in results if not r["answered"] and r["api_error"]]
     return errors[0].split(" from ")[0] if errors else "no reply"
@@ -144,5 +155,5 @@ def write(results: list[dict], model: str, out: Path) -> Path:
     (out / "summary_eval.json").write_text(json.dumps({"model": model, "results": results}, indent=2,
                                                       ensure_ascii=False, default=str), encoding="utf-8")
     path = out / "summary_eval.md"
-    path.write_text(table(results, model), encoding="utf-8")
+    path.write_text(table(results, model) + details(results), encoding="utf-8")
     return path
