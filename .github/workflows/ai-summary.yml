@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
       - name: Evaluate the summary under the checker
-        run: dqp eval-summary --provider gemini --out eval | tee -a "$GITHUB_STEP_SUMMARY"
+        run: dqp eval-summary --provider gemini --pause 15 --out eval | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Copper with the real model
         run: |
           python - <<'PY'

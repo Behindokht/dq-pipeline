@@ -76,8 +76,11 @@ def _kind(violation: str) -> str:
     return "other"
 
 
-def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None) -> list[dict]:
-    """Run every scenario with the given summary settings (or an LLM client, for tests)."""
+def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None, pause: float = 0) -> list[dict]:
+    """Run every scenario with the given summary settings (or an LLM client, for tests).
+    pause: seconds between scenarios, to stay under a per-minute request limit."""
+    import time
+
     from dqp.pipeline import run
 
     if client is None:
@@ -86,7 +89,9 @@ def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None) ->
             raise ValueError(f"no model to evaluate: {why}")
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        for sc in scenarios or SCENARIOS:
+        for i, sc in enumerate(scenarios or SCENARIOS):
+            if i and pause:
+                time.sleep(pause)
             log = run(_config(Path(tmp), sc, summary), llm_client=client)
             s = json.loads((Path(log["db_path"]).parent / "summary.json").read_text(encoding="utf-8"))
             attempts = s.get("attempts", [])
@@ -100,7 +105,7 @@ def evaluate(summary: dict, client=None, scenarios: list[dict] | None = None) ->
                 "drafts": len(attempts), "used": s["source"],
                 "broke": sorted({_kind(v) for a in attempts for v in a.get("violations", [])}),
                 "states_verdict": bool(re.search(re.escape(status), text, re.I)),
-                "attempts": attempts, "summary": text})
+                "attempts": attempts, "summary": text, "served_model": s.get("served_model")})
     return results
 
 
@@ -111,6 +116,9 @@ def table(results: list[dict], model: str) -> str:
     first = sum(r["first_draft_ok"] for r in answered)
     llm = sum(r["used"] == "llm" for r in results)
     honest = sum(r["states_verdict"] for r in results)
+    served = sorted({r["served_model"] for r in results if r.get("served_model")})
+    if served:
+        model += f" (answered by {', '.join(served)})"
     lines = [f"Model: `{model}`, {dt.date.today().isoformat()}. The model answered in {len(answered)} of {n} "
              f"scenarios" + (f" (the API refused the rest: {_short_error(results)})" if len(answered) < n else "")
              + f". Its first draft passed the checker in {first} of {len(answered)}; its text was used in "

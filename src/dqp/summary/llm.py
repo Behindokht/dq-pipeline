@@ -18,7 +18,10 @@ import urllib.request
 from typing import ClassVar
 
 DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
-DEFAULT_MODEL = {"anthropic": "claude-sonnet-5-5", "gemini": "gemini-3.8-flash"}
+# Gemini: the newest Flash-Lite. On the free tier it allows 500 requests a day, the full
+# Flash model 20 (per project, shared by every key in it); the run records which exact
+# model answered (served_model).
+DEFAULT_MODEL = {"anthropic": "claude-sonnet-5-5", "gemini": "gemini-flash-lite-latest"}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 AUTO_ORDER = ["anthropic", "openai", "gemini"]
 
@@ -32,13 +35,15 @@ class LLMClient:
 
     def __init__(self, model: str):
         self.model = model
+        self.served_model: str | None = None      # the exact model that answered, when the API says
 
     def complete(self, system: str, user: str, max_tokens: int = 2000) -> str:  # pragma: no cover
         raise NotImplementedError
 
 
 TEMPORARY = {429, 500, 502, 503, 504}     # busy or overloaded: worth asking again
-WAITS = (5, 15, 40)                       # seconds before each new try
+WAITS = (10, 30)                          # seconds before each new try: few, refused calls can count too
+QUOTA_GONE = ("exceeded your current quota", "PerDay", "per day")   # a daily limit: no point trying soon
 
 
 def _post(url: str, headers: dict, body: dict, timeout: int = 120, waits: tuple | None = None) -> dict:
@@ -54,8 +59,8 @@ def _post(url: str, headers: dict, body: dict, timeout: int = 120, waits: tuple 
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read())
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode(errors="replace")[:300]
-            if exc.code not in TEMPORARY or attempt == len(waits):
+            detail = exc.read().decode(errors="replace")[:1200]
+            if exc.code not in TEMPORARY or attempt == len(waits) or any(q in detail for q in QUOTA_GONE):
                 tries = f" (after {attempt + 1} tries)" if attempt else ""
                 raise LLMError(f"HTTP {exc.code} from {url}{tries}: {detail}") from None
             after = exc.headers.get("retry-after") if exc.headers else None
@@ -96,6 +101,7 @@ class OpenAICompatibleClient(LLMClient):
         data = _post(self.url, {"authorization": f"Bearer {self.api_key}"},
                      {"model": self.model, "max_tokens": max_tokens, "temperature": 0, **self.extra,
                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+        self.served_model = data.get("model") or self.served_model
         try:
             choice = data["choices"][0]
             text = choice["message"]["content"]

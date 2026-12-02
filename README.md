@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-396 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+398 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -457,7 +457,7 @@ report:
   show_values: true              # false: quality results only, no data values (licensed data)
 summary:
   provider: auto                 # auto | anthropic | openai | gemini | none
-  model: null                    # defaults: claude-sonnet-5-5, gemini-3.8-flash; required for openai
+  model: null                    # defaults: claude-sonnet-5-5, gemini-flash-lite-latest; required for openai
   base_url: null                 # any OpenAI-compatible server (Azure, Ollama, ...)
   key_columns:                   # headline numbers; default: first 5 numeric columns of each mart
     fx: [rate]

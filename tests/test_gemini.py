@@ -49,7 +49,7 @@ class FakeGemini:
 
 def answer(text, finish="stop"):
     return 200, {"choices": [{"index": 0, "finish_reason": finish, "message": {"role": "assistant", "content": text}}],
-                 "model": "gemini-3.8-flash"}
+                 "model": "gemini-flash-lite-latest"}
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_auto_picks_gemini_last_and_with_its_defaults(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     client, why = make_client(SummaryConfig())
-    assert client.provider == "gemini" and client.model == "gemini-3.8-flash"
+    assert client.provider == "gemini" and client.model == "gemini-flash-lite-latest"
     assert client.url == GEMINI_URL + "/chat/completions" and "$GEMINI_API_KEY" in why
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     assert make_client(SummaryConfig())[0].provider == "anthropic"             # order: Anthropic, OpenAI, Gemini
@@ -87,12 +87,12 @@ def test_the_request_and_a_good_answer(gemini, tmp_path):
     log = run(setup(tmp_path, summary={"provider": "gemini", "base_url": g.url,
                                        "key_columns": {"prices": ["price"]}}))
     s = summary_json(log)
-    assert s["source"] == "llm" and s["model"] == "gemini:gemini-3.8-flash"
+    assert s["source"] == "llm" and s["model"] == "gemini:gemini-flash-lite-latest"
     assert "Missing months: 2 (2024-04, 2024-06)" in log["summary_text"]
     req = g.requests[0]
     assert req["path"] == "/v1beta/openai/chat/completions" and req["auth"] == "Bearer test-key"
     body = req["body"]
-    assert body["model"] == "gemini-3.8-flash" and body["reasoning_effort"] == "low" and body["temperature"] == 0
+    assert body["model"] == "gemini-flash-lite-latest" and body["reasoning_effort"] == "low" and body["temperature"] == 0
     assert body["max_tokens"] >= 8000                    # thinking counts against it
     sent = json.dumps(body)
     assert "2024-01,100" not in sent and "Source: example" not in sent          # no data rows, only the fact pack
@@ -149,3 +149,21 @@ def test_still_busy_after_every_try_says_so(gemini, monkeypatch):
     client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
     with pytest.raises(LLMError, match=r"HTTP 503 .* \(after 4 tries\)"):
         client.complete("s", "u")
+
+
+def test_a_used_up_daily_quota_is_not_asked_again(gemini):
+    gone = (429, {"error": {"code": 429, "message": "You exceeded your current quota, please check your plan. "
+                                                     "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier"}})
+    g = gemini(gone, gone)
+    client, _ = make_client(SummaryConfig(provider="gemini", base_url=g.url))
+    with pytest.raises(LLMError, match="exceeded your current quota"):
+        client.complete("s", "u")
+    assert len(g.requests) == 1                              # each try could count against the day
+
+
+def test_the_model_that_answered_is_recorded(gemini, tmp_path):
+    g = gemini((200, {"choices": [{"finish_reason": "stop", "message": {"content": GOOD}}],
+                      "model": "gemini-3.5-flash-lite-002"}))
+    log = run(setup(tmp_path, summary={"provider": "gemini", "base_url": g.url, "key_columns": {"prices": ["price"]}}))
+    s = summary_json(log)
+    assert s["model"] == "gemini:gemini-flash-lite-latest" and s["served_model"] == "gemini-3.5-flash-lite-002"

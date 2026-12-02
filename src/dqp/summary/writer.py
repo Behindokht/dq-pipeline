@@ -97,6 +97,8 @@ def write_summary(facts: FactPack, cfg, client: LLMClient | None, why_no_client:
             result["attempts"].append({"attempt": attempt + 1, "ok": outcome.ok,
                                        "violations": outcome.violations, "draft": draft})
             if outcome.ok:
+                if getattr(client, "served_model", None):
+                    result["served_model"] = client.served_model
                 result.update(source="llm", reason=f"LLM draft passed the number check "
                                                   f"(attempt {attempt + 1})",
                               draft=draft, facts_used=outcome.used, text=render(draft, facts))

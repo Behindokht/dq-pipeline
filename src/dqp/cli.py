@@ -81,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     ev_cmd.add_argument("--model", default=None, help="model name (default per provider)")
     ev_cmd.add_argument("--base-url", default=None)
     ev_cmd.add_argument("--out", default="eval", help="folder for summary_eval.md and summary_eval.json")
+    ev_cmd.add_argument("--pause", type=float, default=0, help="seconds between scenarios (per-minute limits)")
     ev_cmd.add_argument("-v", "--verbose", action="store_true", help="the full error details if it fails")
     gui_cmd = sub.add_parser("gui", help="open the step-by-step interface in the browser")
     gui_cmd.add_argument("--port", type=int, default=None, help="port to serve on (default 8501)")
@@ -98,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             client, why = make_client(SummaryConfig(**summary))
             if client is None:
                 raise ValueError(f"no model to evaluate: {why}")
-            results = evaluate(summary, client)
+            results = evaluate(summary, client, pause=args.pause)
         except Exception as exc:
             _fail("[failed] eval-summary", exc, args.verbose)
             return 1
