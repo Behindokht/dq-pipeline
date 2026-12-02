@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -49,6 +50,20 @@ def main(argv: list[str] | None = None) -> int:
                          help="exit with code 2 if any check FAILs or ERRORs (for CI)")
     run_cmd.add_argument("-v", "--verbose", action="store_true",
                          help="also print profile highlights, and the full error details if a run fails")
+    run_cmd.add_argument("--compare-to", default=None, metavar="RUN",
+                         help="compare with this earlier run (its output folder or state.json) instead of the "
+                              "previous run in the output folder")
+    cmp_cmd = sub.add_parser("compare", help="list what changed between two finished runs")
+    cmp_cmd.add_argument("before", help="the earlier run: its output folder or state.json")
+    cmp_cmd.add_argument("after", help="the later run: its output folder or state.json")
+    cmp_cmd.add_argument("--row-change", type=float, default=0.2, help="allowed change in row counts (default 0.2)")
+    cmp_cmd.add_argument("--null-rise", type=float, default=0.1,
+                         help="allowed rise in a column's share of empty values (default 0.1)")
+    pin_cmd = sub.add_parser("pin-schema", help="keep the columns and types of the last run: later runs FAIL "
+                                                "when a column goes or changes type")
+    pin_cmd.add_argument("config", help="the dataset's config; its last run must have finished")
+    pin_cmd.add_argument("--out", default=None,
+                         help="file to write (default: <dataset>.schema.yaml next to the config)")
     site_cmd = sub.add_parser("site", help="build the static site (GitHub Pages) from finished runs")
     site_cmd.add_argument("runs", nargs="+", help="output folders of finished runs, e.g. outputs/copper")
     site_cmd.add_argument("--out", default="site", help="folder to write the site to (default: site)")
@@ -88,8 +103,6 @@ def main(argv: list[str] | None = None) -> int:
     gui_cmd.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     args = parser.parse_args(argv)
     if args.command == "eval-summary":
-        from pathlib import Path
-
         from dqp.config import SummaryConfig
         from dqp.summary.evaluate import evaluate, write
         from dqp.summary.llm import make_client
@@ -107,6 +120,33 @@ def main(argv: list[str] | None = None) -> int:
         print(path.read_text(encoding="utf-8"))
         return 0
 
+    if args.command == "compare":
+        from dqp.compare import compare, load_state
+        try:
+            before, after = load_state(args.before), load_state(args.after)
+        except (OSError, ValueError) as exc:
+            print(f"[failed] {exc}", file=sys.stderr)
+            return 1
+        if before.get("dataset") != after.get("dataset"):
+            print(f"note: comparing different datasets ({before.get('dataset')} and {after.get('dataset')})")
+        _print_comparison(compare(before, after, args.row_change, args.null_rise), "")
+        return 0
+    if args.command == "pin-schema":
+        from dqp.compare import load_state, write_schema
+        from dqp.config import load_config
+        try:
+            config, _ = load_config(args.config)
+            state = load_state(config.output_dir)
+        except Exception as exc:
+            _fail(f"[failed] {args.config}", exc, False)
+            return 1
+        target = Path(args.out) if args.out else Path(args.config).with_name(f"{config.dataset}.schema.yaml")
+        write_schema(state, target)
+        n = sum(len(t["columns"]) for t in state["tables"].values())
+        print(f"pinned {n} columns in {len(state['tables'])} table(s) from run {state['run_id']} to {target}")
+        print(f"to check every run against it, add to {args.config}:\n\ncomparison:\n    schema_file: "
+              f"{target.as_posix()}\n")
+        return 0
     if args.command == "gui":
         from dqp.gui import launch
         return launch(args.port, not args.no_browser)
@@ -166,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for path in args.configs:
         try:
-            log = run(path)
+            log = run(path, compare_to=args.compare_to)
         except Exception as exc:
             _fail(f"[{'config error' if isinstance(exc, ValidationError) else 'failed'}] {path}", exc, args.verbose)
             failed += 1
@@ -223,12 +263,27 @@ def main(argv: list[str] | None = None) -> int:
                       f"documented, not filled: {shown}" + (" ..." if len(holes) > 3 else ""))
 
         _print_stage("after cleaning", v["stages"]["staging"], log["checks"], "staging", True)
+        if log.get("comparison_detail"):
+            _print_comparison(log["comparison_detail"], "  ")
+        else:
+            print(f"  since the earlier run: {log['comparison']['note']}")
         if v["status"] == "failed":
             invalid += 1
 
     if failed:
         return 1
     return 2 if (args.strict and invalid) else 0
+
+
+def _print_comparison(comparison: dict, indent: str) -> None:
+    n = comparison["counts"]
+    print(f"{indent}since the earlier run: {n['warn']} worth a look, {n['change']} for the record "
+          f"(run {comparison['baseline']['run_id']})")
+    for note in comparison["notes"]:
+        print(f"{indent}   note: {note}")
+    for f in sorted(comparison["findings"], key=lambda f: f["level"] != "warn"):
+        mark = "!" if f["level"] == "warn" else "-"
+        print(f"{indent}   {mark} [{f['table']}] {f['text']}")
 
 
 def _fail(head: str, exc: BaseException, verbose: bool) -> None:

@@ -102,7 +102,7 @@ def _header(config, log: dict) -> str:
     <span><b>{sum(ld['rows'] for ld in loads):,}</b> rows loaded</span>
   </div>
   <nav class="jump" aria-label="Sections">
-    <a href="#summary">Summary</a><a href="#checks">Checks</a><a href="#cleaning">Cleaning</a>
+    <a href="#summary">Summary</a><a href="#checks">Checks</a><a href="#since">Since last run</a><a href="#cleaning">Cleaning</a>
     <a href="#gaps">Gaps</a><a href="#numbers">Headline numbers</a><a href="#columns">Columns</a>
     <a href="#lineage">Lineage</a>
   </nav>
@@ -194,6 +194,37 @@ def _checks(checks: dict, show_values: bool) -> str:
     <tbody>{''.join(body)}</tbody>
   </table></div>
   <p class="muted small" id="checks-empty" hidden>No checks match this filter.</p>{closer}
+</section>"""
+
+
+def _since(log: dict, comparison: dict | None, show_values: bool) -> str:
+    note = (log.get("comparison") or {}).get("note", "")
+    head = '<div class="section-head"><h2>Since last run</h2></div>'
+    if not comparison:
+        return f'<section id="since">{head}<p class="muted">Not compared: {e(note)}.</p></section>'
+    rows = []
+    for f in sorted(comparison["findings"], key=lambda f: (f["level"] != "warn", f["table"] or "")):
+        text = f["text"] if show_values or not f["values"] else f"{f['column']}: range changed (values hidden)"
+        rows.append(f'<tr><td>{pill(f["level"])}</td><td class="mono small">{e(f["table"])}</td>'
+                    f'<td>{e(text)}</td></tr>')
+    lim = comparison["thresholds"]
+    how = ("They count as checks (comparison: as_checks: true)." if log["comparison"].get("as_checks")
+           else "They are reported here and do not change the verdict; set comparison: as_checks: true to "
+                "make them checks.")
+    notes = "".join(f"<li>{e(n)}</li>" for n in comparison["notes"])
+    table = (f'<div class="scroll"><table><thead><tr><th>Level</th><th>Table</th><th>What changed</th></tr></thead>'
+             f'<tbody>{"".join(rows)}</tbody></table></div>' if rows
+             else '<p>Nothing changed in the cleaned tables: same tables, columns, types and row counts, and no '
+                  'check got worse.</p>')
+    return f"""
+<section id="since">
+  {head}
+  <p>{e(note[:1].upper() + note[1:])}. {comparison['counts']['warn']} change(s) worth a look, {comparison['counts']['change']}
+    for the record. Worth a look: a table or column gone, a type changed, rows moved more than
+    {lim['row_change']:.0%}, empty values up more than {lim['null_rise'] * 100:g} points, dates moved back, a check got
+    worse. {how}</p>
+  <ul class="muted small">{notes}</ul>
+  {table}
 </section>"""
 
 
@@ -410,7 +441,8 @@ def _cut(v, width: int = 60) -> str:
 
 
 def build_report(con, config, log: dict, checks: dict, cleaning: dict, coverage: dict,
-                 stg_profiles: dict, facts, summary: dict, standalone: bool = True) -> str:
+                 stg_profiles: dict, facts, summary: dict, standalone: bool = True,
+                 comparison: dict | None = None) -> str:
     css = resources.files("dqp.report").joinpath("style.css").read_text(encoding="utf-8")
     rc = config.report
     title = f"{config.dataset.replace('_', ' ').title()} Data Quality"
@@ -418,7 +450,8 @@ def build_report(con, config, log: dict, checks: dict, cleaning: dict, coverage:
             f'<link rel="preconnect" href="https://fonts.googleapis.com">\n'
             f'<link rel="stylesheet" href="{FONTS}">\n<style>\n{css}\n</style>')
     sections = "".join([
-        _verdict(log), _summary(summary), _checks(checks, rc.show_values), _cleaning(con, cleaning, rc),
+        _verdict(log), _summary(summary), _checks(checks, rc.show_values),
+        _since(log, comparison, rc.show_values), _cleaning(con, cleaning, rc),
         _gaps(coverage, rc), _numbers(con, facts, stg_profiles, rc), _columns(stg_profiles, rc.show_values),
         _lineage(log),
     ])

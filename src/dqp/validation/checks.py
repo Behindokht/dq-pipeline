@@ -377,7 +377,16 @@ def run_validation(con: duckdb.DuckDBPyConnection, profiles: dict, targets: dict
     for rule in (r for r in cfg.rules if r.stage == stage):
         results.append(check_rule(con, rule, profiles, targets, stage, max_examples))
 
-    checks: dict[str, dict] = {}
+    return _settle_stage(stage, {}, results)
+
+
+def add_checks(result: dict, extra: list[CheckResult]) -> dict:
+    """Add checks made outside run_validation (comparison with an earlier run, a pinned
+    schema) to a stage's result, and count the stage's status again."""
+    return _settle_stage(result["stage"], dict(result["checks"]), extra)
+
+
+def _settle_stage(stage: str, checks: dict[str, dict], results: list[CheckResult]) -> dict:
     for r in results:
         base = f"{stage}.{_short_id(r.table)}.{r.origin}.{_slug(r.name) or r.kind}"
         cid, i = base, 2

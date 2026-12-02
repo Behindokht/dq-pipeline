@@ -20,6 +20,7 @@ from dqp import (
     export,  # export.export_run, looked up at call time (tests replace it)
     pipeline,
 )
+from dqp.compare import STATE_FILE, load_state
 from dqp.config import DatasetConfig
 from dqp.export import ExportError
 from dqp.gui.common import VERDICT, accepted, checkbox, nav, show_error, ss, work_dir
@@ -49,6 +50,21 @@ def step_results(an: Analysis) -> None:
     if not has_key:
         st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
 
+    earlier = st.file_uploader(
+        "Compare with an earlier run (optional)", type=["json"], key="earlier",
+        help="The run state (state.json) you downloaded after an earlier run of this data. The results then list "
+             "what changed: tables or columns that came or went, types, row counts, empty values, dates, checks. "
+             "Runs in this session are compared with the one before without it.")
+    compare_to = None
+    if earlier is not None:
+        compare_to = work_dir() / "earlier_state.json"
+        compare_to.write_bytes(earlier.getvalue())
+        try:
+            load_state(compare_to)
+        except ValueError as exc:
+            st.error(str(exc).replace(str(compare_to), earlier.name))
+            compare_to = None
+
     cfg = an.config(acc, description=desc.strip() or None)
     out_dir = work_dir() / "outputs" / an.dataset
     cfg["output_dir"] = str(out_dir)
@@ -63,7 +79,8 @@ def step_results(an: Analysis) -> None:
         path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
         with st.spinner("Profiling, cleaning and checking…"):
             try:
-                ss.result, ss.result_cfg = pipeline.run(path), cfg
+                log = pipeline.run(path, compare_to=compare_to) if compare_to else pipeline.run(path)
+                ss.result, ss.result_cfg = log, cfg
             except Exception as exc:
                 ss.pop("result", None)
                 show_error(exc, "The run stopped.")
@@ -101,6 +118,8 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
                             f"<b>{c['status']}</b> {e(c['table'])} · {e(c['name'])} — {e(str(c['detail']))}</div>"
                             for c in flagged[:20]), unsafe_allow_html=True)
 
+    show_comparison(log)
+
     st.markdown("### Summary")
     st.markdown(re.sub(r"^#{1,3} (?!Summary$)", "#### ", re.sub(r"^#{1,3} Summary\s*\n", "", log["summary_text"]),
                        flags=re.M))
@@ -137,18 +156,46 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
     elif failed and not anyway:
         st.caption("Validation after cleaning failed, so the cleaned data is not offered. "
                    "Tick “download anyway” to get it all the same.")
-    d1, d2 = st.columns(2)
+    d1, d2, d3 = st.columns(3)
     d1.download_button("Report (HTML)", report, file_name=f"{an.dataset}_report.html", mime="text/html",
                        key="dl_report", width="stretch")
     d2.download_button("Settings for next time (YAML)", portable(cfg, an), file_name=f"{an.dataset}.yaml",
                        mime="text/yaml", key="dl_cfg", width="stretch",
                        help="Run the same checks again, by hand or on a schedule: dqp run <file>")
+    state = run_dir / STATE_FILE
+    if state.exists():
+        d3.download_button("Run state, to compare next time (JSON)", state.read_bytes(),
+                           file_name=f"{an.dataset}_state.json", mime="application/json", key="dl_state",
+                           width="stretch",
+                           help="Upload it before a later run of new data to see what changed. It holds the "
+                                "shape of the cleaned tables and each column's lowest and highest value, "
+                                "not the rows.")
 
     st.markdown("### Full report")
     if hasattr(st, "iframe"):          # our own report: values are escaped, no scripts
         st.iframe(run_dir / "report.html", height=900)
     else:
         components.html(report, height=900, scrolling=True)
+
+
+def show_comparison(log: dict) -> None:
+    detail = log.get("comparison_detail")
+    if not detail:
+        if "first to compare with" not in (log.get("comparison") or {}).get("note", ""):
+            st.caption(f"Since the earlier run: {log['comparison']['note']}.")
+        return
+    n = detail["counts"]
+    st.markdown("### Since the earlier run")
+    if not detail["findings"]:
+        st.markdown("<div class='dqp-note'>Nothing changed in the cleaned tables: same tables, columns, types "
+                    "and row counts, and no check got worse.</div>", unsafe_allow_html=True)
+    else:
+        st.markdown("".join(f"<div class='dqp-hl {'attention' if f['level'] == 'warn' else 'info'}'>"
+                            f"<b>{'look' if f['level'] == 'warn' else 'change'}</b> {e(f['table'] or '')} · "
+                            f"{e(f['text'])}</div>"
+                            for f in sorted(detail["findings"], key=lambda f: f["level"] != "warn")[:30]),
+                    unsafe_allow_html=True)
+    st.caption(f"{n['warn']} worth a look, {n['change']} for the record. " + " · ".join(detail["notes"]))
 
 
 def show_tables(db: Path, rows: int = 200) -> None:

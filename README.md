@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-398 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+422 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -222,6 +222,50 @@ JavaScript library, charts drawn as inline SVG), in light and dark mode and read
 `report.show_values: false` turns it into a quality-only report (statuses, counts, row numbers,
 dates and reasons, no data values). The thesis config uses this because Artprice and Nareit
 data is licensed.
+
+## Comparing runs
+
+Data that arrives every month should look like last month's, plus a month. Every successful run
+writes `state.json` (the cleaned tables' rows, columns, types, share of empty values, date and
+number ranges, and each check's result), and the next run of the same dataset lists what changed:
+
+```text
+  since the earlier run: 3 worth a look, 1 for the record (run 7b8597e0dced)
+     note: input files that changed since the earlier run: raw_prices
+   ! [stg_prices] rows went from 24 to 12 (-50.0%), more than the 20% allowed
+   ! [stg_prices] column region is gone
+   ! [stg_prices] column price was read as numeric, now as text
+   - [stg_prices] column note is new (text)
+```
+
+Worth a look: a table or column gone, a type changed, a row count moved more than allowed, empty
+values up more than allowed, the latest date earlier than before or the earliest one later, a
+check that got worse. For the record: new tables and columns, more rows within the limit, dates
+running further, wider number ranges. The report has a "Since last run" section, and
+`comparison.json` has the list. Running the same files twice gives an empty list.
+
+```yaml
+comparison:
+  baseline: previous    # previous run in the output folder | none | path to a run folder or state.json
+  as_checks: false      # true: what is worth a look becomes a WARN check and counts towards the verdict
+  row_change: 0.2       # rows may move 20% either way
+  null_rise: 0.1        # empty values may rise 10 points
+  schema_file: configs/copper.schema.yaml   # optional, see below
+```
+
+```bash
+dqp run configs/copper.yaml --compare-to outputs/copper_january    # a fixed run instead of the last one
+dqp compare outputs/copper_january outputs/copper                   # two finished runs
+dqp pin-schema configs/copper.yaml       # keep today's columns and types in copper.schema.yaml
+```
+
+A pinned schema is a promise about the columns: once `schema_file` points to it, every run
+checks its cleaned tables against it. A missing column, a changed type or a pinned table that
+was not produced FAILs; a new column WARNs. The file is plain YAML, so a column can be added or
+removed by hand.
+
+In the browser, the results offer the run state as a download; uploading it before a later run
+compares with it. Runs in the same session are compared with the one before without it.
 
 ## Automation
 
@@ -579,7 +623,17 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   readable (that is what `na_values` at load time is for).
 - **`snake_case`** drops symbols, so `Crude oil, WTI ($/bbl)` becomes `crude_oil_wti_bbl`;
   the original name stays in the lineage in `cleaning.json`.
-- **The live LLM APIs** have not been called from this repo yet (see the summary section).
+- **The live LLM APIs:** Gemini is called every week by the `ai-summary` workflow (see "Measured with
+  a real model"). The Anthropic and OpenAI clients are tested against fake servers only.
+- **Comparing runs** works on the cleaned tables (`stg_` and marts), not on the raw files: a column
+  that cleaning drops on purpose does not count as gone. A renamed column shows as one gone and one
+  new. The default run compares with the last *successful* run in the same output folder, so a run
+  that stopped is skipped. When the config changed between runs, the comparison says so, because
+  some differences then come from the settings. `state.json` holds each number column's lowest and
+  highest value, so treat it like the data when sharing; the value-free report hides ranges.
+- **Changes are reported, not judged,** unless `comparison: as_checks: true`: then each cleaned table
+  gets one WARN check listing what moved beyond the limits. Value shifts inside the old range (a
+  mean that drifts, a category that disappears from a text column) are not compared yet.
 - **The GUI** handles one file or one Google Sheet per dataset, and does not build marts (analysis
   tables written in SQL); for those, edit the downloaded YAML. It is tested headless with Streamlit's
   AppTest and by hand in Chromium, not yet in Safari or Firefox.

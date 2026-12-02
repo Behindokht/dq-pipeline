@@ -96,6 +96,8 @@ nav.jump a:hover { text-decoration: underline; color: var(--fg); }
 .pill.warn::before { content: "▲"; }
 .pill.fail, .pill.error { color: var(--fail); }
 .pill.fail::before, .pill.error::before { content: "■"; }
+.pill.change { color: var(--muted); }
+.pill.change::before { content: "○"; }
 
 /* summary: a text column */
 .summary { display: grid; gap: 12px; max-width: 68ch; }

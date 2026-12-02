@@ -5,6 +5,7 @@ so these tests check the wiring: suggestions in, the right config out, the resul
 from __future__ import annotations
 
 import io
+import json
 import shutil
 import urllib.request
 from pathlib import Path
@@ -422,3 +423,50 @@ def test_closed_days_can_be_turned_into_gaps():
     assert an.closed_days == "none" and an.config()["profiling"] == {"closed_days": "none"}
     at.checkbox(key="closed_none").uncheck().run()
     assert at.session_state.an.config()["profiling"] == {"closed_days": ["Sun"]}
+
+
+def test_a_second_run_in_the_session_says_what_changed_and_offers_the_state():
+    at = finished_example()
+    assert at.session_state.result["comparison_detail"] is None
+    assert not any("Since the earlier run" in m.value for m in at.markdown)
+    at.button(key="run").click().run()
+    assert not at.exception
+    assert any("### Since the earlier run" in m.value or "Since the earlier run" in m.value for m in at.markdown)
+    assert any("Nothing changed in the cleaned tables" in m.value for m in at.markdown)
+    assert at.get("download_button")                       # report, settings, run state
+    labels = [b.proto.label for b in at.get("download_button")]
+    assert "Run state, to compare next time (JSON)" in labels
+
+
+class Upload:
+    def __init__(self, data: bytes, name: str = "shop_state.json"):
+        self.data, self.name = data, name
+
+    def getvalue(self) -> bytes:
+        return self.data
+
+
+def test_an_uploaded_earlier_state_is_compared_with(monkeypatch):
+    import streamlit as st_mod
+    at = finished_example()
+    state = (Path(at.session_state.result_cfg["output_dir"]) / "state.json").read_text(encoding="utf-8")
+    earlier = json.loads(state)
+    earlier["tables"] = {t: {**v, "rows": v["rows"] * 3} for t, v in earlier["tables"].items()}
+    real = st_mod.file_uploader
+    monkeypatch.setattr(st_mod, "file_uploader", lambda label, **kw: Upload(json.dumps(earlier).encode())
+                        if kw.get("key") == "earlier" else real(label, **kw))
+    at.run()
+    at.button(key="run").click().run()
+    assert not at.exception
+    found = at.session_state.result["comparison_detail"]["findings"]
+    assert found and found[0]["kind"] == "rows" and found[0]["level"] == "warn"
+
+
+def test_an_upload_that_is_not_a_run_state_is_said(monkeypatch):
+    import streamlit as st_mod
+    at = finished_example()
+    real = st_mod.file_uploader
+    monkeypatch.setattr(st_mod, "file_uploader", lambda label, **kw: Upload(b'{"a": 1}', "notes.json")
+                        if kw.get("key") == "earlier" else real(label, **kw))
+    at.run()
+    assert "notes.json is not a run state file" in at.error[0].value

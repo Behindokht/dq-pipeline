@@ -439,6 +439,23 @@ class SummaryConfig(_Strict):
                     "Default: the first 5 numeric columns of each mart.")
 
 
+class ComparisonConfig(_Strict):
+    """Compare each run with an earlier one (see dqp/compare.py).
+
+    baseline: previous compares with the last successful run in the same output folder;
+    a path compares with a fixed run (its folder, or its state.json); none switches it off."""
+    baseline: str = Field("previous", min_length=1,
+                          description="previous | none | path to an earlier run folder or its state.json")
+    as_checks: bool = Field(False, description="true: changes beyond the limits below become WARN checks after "
+                                               "cleaning and count towards the verdict. false: only reported.")
+    row_change: float = Field(0.2, ge=0, le=100, description="Allowed change in a table's row count, as a share "
+                                                             "(0.2 = 20%).")
+    null_rise: float = Field(0.1, ge=0, le=1, description="Allowed rise in a column's share of empty values, in "
+                                                         "points (0.1 = 10 points).")
+    schema_file: str | None = Field(None, description="Pinned columns and types (written by dqp pin-schema). "
+                                                      "A missing column or changed type FAILs; a new column WARNs.")
+
+
 class DatasetConfig(_Strict):
     config_version: int = Field(default=1, description="Settings format; see CONFIG_VERSION.")
     dataset: str = Field(pattern=NAME_PATTERN)
@@ -464,10 +481,11 @@ class DatasetConfig(_Strict):
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
     summary: SummaryConfig = Field(default_factory=SummaryConfig)
     report: ReportConfig = Field(default_factory=ReportConfig)
+    comparison: ComparisonConfig = Field(default_factory=ComparisonConfig)
     output_dir: Path | None = None
 
     @field_validator("profiling", "text_columns", "cleaning", "marts", "validation", "summary", "report",
-                     mode="before")
+                     "comparison", mode="before")
     @classmethod
     def _empty_section(cls, v, info):
         # an uncommented but empty section (`validation:` with nothing under it) is YAML null:

@@ -16,7 +16,7 @@
 Every run writes to outputs/<dataset>/:
   <dataset>.duckdb   raw_, typed_, stg_, rejected_, mart_ tables and the _dqp_ metadata
                      tables (_dqp_runs, _dqp_loads, _dqp_profile_columns, _dqp_highlights,
-                     _dqp_checks, _dqp_cleaning_log, _dqp_gaps, _dqp_coverage)
+                     _dqp_checks, _dqp_cleaning_log, _dqp_gaps, _dqp_coverage, _dqp_states)
   profile.json       every computed fact, addressable by its path
   validation.json    every check, both stages: status, failing rows, examples
   cleaning.json      every cleaning step: what, why, how many rows/values
@@ -26,6 +26,8 @@ Every run writes to outputs/<dataset>/:
   summary.json       how it was written: template or LLM, checker results, rejected drafts
   report.html        the visual report: one self-contained file, opens offline
   run_log.json       what ran, on which inputs, with what result
+  state.json         what the cleaned tables looked like, for the next run to compare with
+  comparison.json    what changed since the earlier run (see dqp/compare.py)
 """
 
 from __future__ import annotations
@@ -41,13 +43,14 @@ import duckdb
 
 from dqp import __version__
 from dqp.cleaning import CleaningError, build_mart, build_staging, table_coverage
+from dqp.compare import STATE_FILE, compare, drift_checks, find_baseline, load_schema, run_state, schema_checks
 from dqp.config import load_config
 from dqp.connectors import load_source
 from dqp.profiling import ProfileSettings, build_highlights, profile_table
 from dqp.report import build_report
 from dqp.sql import ident
 from dqp.summary import build_facts, identifiers_of, make_client, write_summary
-from dqp.validation import Target, create_typed_view, run_validation, typed_name
+from dqp.validation import Target, add_checks, create_typed_view, run_validation, typed_name
 
 
 def _now() -> str:
@@ -67,13 +70,19 @@ class _Timer:
         self.seconds = round(time.perf_counter() - self.t0, 3)
 
 
-def run(config_path: str | Path, llm_client=None) -> dict:
+def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None = None) -> dict:
     """Run every layer for one dataset config. llm_client overrides the
-    provider from the config (used by the tests)."""
+    provider from the config (used by the tests); compare_to overrides
+    comparison: baseline (an earlier run folder or its state.json)."""
     config, config_hash = load_config(config_path)
     out_dir = Path(config.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     db_path = out_dir / f"{config.dataset}.duckdb"
+
+    # read the earlier run before anything in the output folder is overwritten
+    cmp_cfg = config.comparison
+    baseline, baseline_note = _baseline(str(compare_to) if compare_to else cmp_cfg.baseline, out_dir, config.dataset)
+    schema = load_schema(cmp_cfg.schema_file) if cmp_cfg.schema_file else None
 
     log: dict = {
         "run_id": uuid.uuid4().hex[:12],
@@ -150,6 +159,20 @@ def run(config_path: str | Path, llm_client=None) -> dict:
         log["steps"].append({"step": "validation_after_cleaning", "status": "done", "seconds": tm.seconds,
                              "result": v_stg["status"], **v_stg["summary"]})
 
+        # compare with the earlier run; check a pinned schema
+        state = run_state(log, stg_profiles, {**v_raw["checks"], **v_stg["checks"]})
+        comparison = None
+        extra = schema_checks(schema, stg_profiles) if schema else []
+        if baseline:
+            comparison = compare(baseline, state, cmp_cfg.row_change, cmp_cfg.null_rise)
+            if cmp_cfg.as_checks:
+                extra += drift_checks(comparison, list(stg_profiles))
+        if extra:
+            v_stg = add_checks(v_stg, extra)
+            log["steps"][-1].update(result=v_stg["status"], **v_stg["summary"])
+        log["comparison"] = {"note": baseline_note, **(comparison["counts"] if comparison else {}),
+                             "as_checks": cmp_cfg.as_checks, "schema_file": cmp_cfg.schema_file}
+
         checks = {**v_raw["checks"], **v_stg["checks"]}
         validation = {"run_id": log["run_id"], "status": v_stg["status"], "summary": v_stg["summary"],
                       "stages": {s: {"status": v["status"], "summary": v["summary"]}
@@ -175,7 +198,8 @@ def run(config_path: str | Path, llm_client=None) -> dict:
 
         # 6 report
         with _Timer() as tm:
-            html = build_report(con, config, log, checks, cleaning, coverage, stg_profiles, facts, summary)
+            html = build_report(con, config, log, checks, cleaning, coverage, stg_profiles, facts, summary,
+                                comparison=comparison)
             (out_dir / "report.html").write_text(html, encoding="utf-8")
         log["steps"].append({"step": "report", "status": "done", "seconds": tm.seconds,
                              "file": str(out_dir / "report.html"), "show_values": config.report.show_values})
@@ -185,6 +209,9 @@ def run(config_path: str | Path, llm_client=None) -> dict:
         _dump(out_dir / "validation.json", validation)
         _dump(out_dir / "cleaning.json", {"run_id": log["run_id"], **cleaning})
         _dump(out_dir / "coverage.json", {"run_id": log["run_id"], "tables": coverage})
+        _dump(out_dir / "comparison.json", {"run_id": log["run_id"], "note": baseline_note,
+                                            **(comparison or {"baseline": None, "findings": []})})
+        state["verdict"] = v_stg["status"]
         log["status"] = "success"
     except Exception as exc:  # the run log records failures too, then re-raises
         log["status"] = "failed"
@@ -193,6 +220,11 @@ def run(config_path: str | Path, llm_client=None) -> dict:
     finally:
         log["finished_at"] = _now()
         _write_metadata(con, log)
+        if log["status"] == "success":
+            state["finished_at"] = log["finished_at"]
+            _dump(out_dir / STATE_FILE, state)
+            con.execute("CREATE TABLE IF NOT EXISTS _dqp_states (run_id VARCHAR, state JSON)")
+            con.execute("INSERT INTO _dqp_states VALUES (?, ?)", [log["run_id"], json.dumps(state, default=str)])
         con.close()
         _dump(out_dir / "run_log.json", log)
 
@@ -201,7 +233,19 @@ def run(config_path: str | Path, llm_client=None) -> dict:
     log["cleaning_log"] = cleaning["log"]
     log["coverage"] = coverage
     log["summary_text"] = summary["text"]
+    log["comparison_detail"] = comparison
     return log
+
+
+def _baseline(baseline: str, out_dir: Path, dataset: str) -> tuple[dict | None, str]:
+    """The earlier run's state. A path someone named must be readable; a damaged
+    state.json left by the previous run only means this run is not compared."""
+    if baseline != "previous":
+        return find_baseline(baseline, out_dir, dataset)
+    try:
+        return find_baseline(baseline, out_dir, dataset)
+    except ValueError as exc:
+        return None, f"the earlier run could not be read ({exc}): not compared"
 
 
 def _summary_md(dataset: str, log: dict, summary: dict) -> str:
