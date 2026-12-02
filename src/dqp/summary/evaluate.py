@@ -142,6 +142,11 @@ def details(results: list[dict]) -> str:
         for a in r["attempts"]:
             for v in a.get("violations", []):
                 lines.append(f"- `{r['scenario']}`, draft {a.get('attempt')}: {v[:220]}")
+    if len(lines) == 3:
+        lines.append("None.")
+    lines += ["", "### Published summaries", ""]
+    for r in results:
+        lines += [f"#### `{r['scenario']}` ({r['used']})", "", r["summary"].strip(), ""]
     return "\n".join(lines) + "\n"
 
 
