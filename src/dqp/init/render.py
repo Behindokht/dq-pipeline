@@ -91,7 +91,7 @@ def _render(an: Analysis) -> str:
     out.append("")
     out.append("summary:\n  provider: auto            # an LLM if an API key is set, else the built-in template")
     out.append("")
-    out.append("# Each run is compared with the previous one (README: Comparing runs). To make changes beyond\n"
+    out.append("# Each run is compared with the previous one (docs/guide.md: Comparing runs). To make changes beyond\n"
                "# the limits count as warnings, or to check a schema pinned with `dqp pin-schema <this file>`:\n"
                f"# comparison: {{as_checks: true, row_change: 0.2, null_rise: 0.1, "
                f"schema_file: {an.dataset}.schema.yaml}}")

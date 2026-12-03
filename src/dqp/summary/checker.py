@@ -17,7 +17,7 @@ The check fails if the draft:
     injection would ask for, and the one claim a reader acts on
 
 What it cannot check: whether a sentence that has the right role word is still
-misleading, or tone. Those limits are stated in the README.
+misleading, or tone. Those limits are stated in docs/guide.md.
 
 Allowed exceptions, because they are not claims about the data:
   - ordered-list markers at the start of a line ("1. ")

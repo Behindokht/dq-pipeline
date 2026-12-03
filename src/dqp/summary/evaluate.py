@@ -3,7 +3,7 @@ some of them hostile, each run through the whole pipeline with the configured mo
 
 For each scenario: did the first draft pass the checker, was a retry needed, did the
 template have to step in, which rules the drafts broke, and whether the final text states
-the real verdict. The table goes to the README; the drafts themselves to a JSON file, so
+the real verdict. The table goes to docs/guide.md; the drafts themselves to a JSON file, so
 every number in the table can be traced.
 
     dqp eval-summary --provider gemini --out eval/
