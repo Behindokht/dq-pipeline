@@ -55,7 +55,10 @@ set aside, rules that hold today. Nothing is cleaned or judged without you.
 | My MSc thesis data, 6 source files | footer notes under the data with numbers Excel had turned into 1900 dates, a second "missing" marker (`...`), and rules that tie the master sheet to the raw downloads (the art index matches the source in all 112 quarters) |
 | Copper market panel, 800 months | one documented gap (October 2025, no US CPI during the shutdown); the columns are pinned, so a re-export that drops one fails |
 
-The thesis data is licensed: its public report shows the checks, not the values.
+The thesis data is licensed: its public report shows the checks, not the values. It was also tried
+on [18 public datasets nobody prepared for it](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md#tried-on-18-public-datasets)
+(FiveThirtyEight, NOAA, AdventureWorks, Titanic ...): none stops with an error, and what they showed
+went back into the code.
 
 ## What makes it different
 
@@ -78,7 +81,7 @@ The thesis data is licensed: its public report shows the checks, not the values.
 - [The full guide](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md): every layer, the report, comparing runs, automation, the AI
   summary and how it is checked, adding a dataset, known limits.
 - [Case study](https://github.com/Behindokht/dq-pipeline/blob/main/docs/case-study.md): the problem, the decisions and what they cost.
-- 462 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
+- 473 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
 
 Working on the code: `pip install -e ".[dev]"`, `pre-commit install`, `pytest`.
 Re-record the GIF with `python scripts/record_demo.py`.

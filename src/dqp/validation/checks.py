@@ -6,7 +6,9 @@ Two kinds of checks, both returning PASS / WARN / FAIL (or INFO, ERROR):
              table_not_empty, no_duplicate_rows, values_fit_type,
              no_empty_columns, no_duplicate_dates, no_missing_periods,
              date_order_known (dates like 01/02/2026 read the way the config says),
-             closed_days_known (weekdays without rows: stated in the config, or only detected)
+             closed_days_known (weekdays without rows: stated in the config, or only detected),
+             no_missing_codes (a number such as -9.99 or 9999 that stands for "missing",
+             only when the profile finds one)
   rules    - written by the user in the dataset config (see config.Rule)
 
 Every check reports how many rows failed, how many were checked, and example
@@ -37,6 +39,7 @@ GENERIC_DEFAULTS = {
     "no_empty_columns": "warn",
     "no_duplicate_dates": "warn",
     "no_missing_periods": "warn",
+    "no_missing_codes": "warn",
 }
 TYPED_KINDS = ("numeric", "numeric_decimal_comma", "date", "boolean", "mixed")
 
@@ -132,6 +135,12 @@ def generic_checks(con, target: Target, prof: dict, cfg: ValidationConfig, max_e
         f"{prof['duplicate_rows']} extra copies in {prof['duplicate_row_groups']} group(s)", dup_examples, rows)
 
     for col, c in prof["columns_profile"].items():
+        code = (c.get("numeric") or {}).get("missing_code")
+        if code:
+            add("no_missing_codes", f"no codes for 'missing' in {col!r}", code["count"],
+                f"{code['count']} value(s) are exactly {code['value']:g}, apart from every other value: "
+                f"probably a code for 'missing'; make them empty with a replace step if so",
+                [{"row": r, col: code["value"]} for r in code["rows"]], c["non_null"])
         if c["inferred_type"] not in TYPED_KINDS:
             continue
         expected = c.get("mixed_dominant_type", c["inferred_type"]).replace("numeric_decimal_comma", "numeric")

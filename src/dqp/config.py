@@ -288,7 +288,7 @@ class Rule(_Strict):
 
 
 GENERIC_CHECKS = ("closed_days_known", "date_order_known", "table_not_empty", "no_duplicate_rows", "values_fit_type", "no_empty_columns",
-                  "no_duplicate_dates", "no_missing_periods")
+                  "no_duplicate_dates", "no_missing_periods", "no_missing_codes")
 
 
 class ValidationConfig(_Strict):

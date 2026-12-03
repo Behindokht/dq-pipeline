@@ -30,6 +30,7 @@ class Suggestion:
     note: str = ""
     needs_reason: bool = False   # a person has to write the reason (cleaning steps that remove rows)
     needs_choice: str = ""       # a question the data cannot answer, e.g. which mark is the decimal mark
+    subject: str = ""            # the column as in the file, when one table gets a step of one kind per column
 
     @property
     def id(self) -> str:
@@ -317,6 +318,15 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
             out.append(Suggestion("cleaning", short, {"drop_duplicates": {"reason": ""}},
                                   f"{prof['duplicate_rows']} exact duplicate row(s)", needs_reason=True))
         out += _number_suggestions(short, cols, names)
+        for c, p in cols.items():
+            code = (p.get("numeric") or {}).get("missing_code")
+            if code:
+                out.append(Suggestion(
+                    "cleaning", short,
+                    {"replace": {"column": names[c], "values": {f"{code['value']:g}": None}, "reason": ""}},
+                    f"{names[c]}: {code['count']} value(s) are exactly {code['value']:g}, apart from every other "
+                    f"value: probably a code for 'missing'; made empty, so sums and averages leave them out",
+                    needs_reason=True, subject=c))
         final_names[t] = names
 
     for prof in profiles.values():
@@ -324,6 +334,16 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if d and prof["columns_profile"][d]["date"]["duplicate_dates"] > prof["rows"] * 0.2:
             out.append(Suggestion("generic", "", {"no_duplicate_dates": "off"},
                                   "many rows per date: looks like transactions, so a repeated date is normal"))
+            break
+    for prof in profiles.values():   # events (orders, games) on some days only: gaps are no warning
+        d = prof["main_date_column"]
+        info = prof["columns_profile"][d]["date"] if d else {}
+        missing, expected = info.get("missing_periods") or 0, info.get("expected_periods") or 0
+        if info.get("duplicate_dates", 0) > prof["rows"] * 0.2 and expected and missing > 0.3 * expected:
+            out.append(Suggestion("generic", "", {"no_missing_periods": "info"},
+                                  f"{d}: {missing:,} of {expected:,} {info['frequency']} periods have no rows; with "
+                                  f"many rows on the other days these look like events (orders, games, seasons), "
+                                  f"not a series with holes: the gaps are still listed, as a note, not a warning"))
             break
 
     for t, prof in profiles.items():
@@ -350,7 +370,8 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         bad = {c: p["nonconforming"] - (foot["nonconforming"][c] if foot else 0) for c, p in cols.items()}
         full = [names[c] for c, p in cols.items() if nulls[c] == 0 and bad[c] == 0
                 and p["inferred_type"] != "empty" and not (p["inferred_type"] in ("numeric", "mixed")
-                and (_id_like(c) or _code_values(p)))][:3]
+                and (_id_like(c) or _code_values(p)))
+                and not (p.get("numeric") or {}).get("missing_code")][:3]   # empty once the code is replaced
         if full:
             out.append(Suggestion("rules", short, {"not_null": full}, f"{', '.join(full)}: never empty"))
     return out, final_names
@@ -400,9 +421,13 @@ def _id_like(name: str) -> bool:
 
 
 def _code_values(p: dict) -> bool:
-    """Values that fail as numbers are short letter+digit codes, not notes or text."""
-    ex = [str(e["value"]) for e in p.get("nonconforming_examples", [])]
-    return bool(ex) and all(re.fullmatch(r"[A-Za-z]{0,3}\d+[A-Za-z]{0,3}", v.strip()) for v in ex)
+    """Values that fail as numbers are codes, not notes or text: short letter+digit codes
+    (85123A, C489449), or capitals and digits with separators ('PC 17599', 'A/5 21171',
+    'STON/O2. 3101282', Canadian postcode 'T2P 2G8')."""
+    ex = [str(e["value"]).strip() for e in p.get("nonconforming_examples", [])]
+    return bool(ex) and all(re.fullmatch(r"[A-Za-z]{0,3}\d+[A-Za-z]{0,3}", v)
+                            or (re.fullmatch(r"[A-Z0-9][A-Z0-9 ./\-]{1,23}", v) and re.search(r"\d", v))
+                            for v in ex)
 
 
 def _snake_map(columns: list[str]) -> dict[str, str]:

@@ -79,6 +79,14 @@ def build_highlights(table: str, prof: dict) -> list[dict]:
                             f"{d['missing_periods']} of {d['expected_periods']} periods missing{extra}",
                     f"{base}.date.missing_periods", f"{base}.date.expected_periods")
         num = c.get("numeric") or {}
+        code = num.get("missing_code")
+        if code:
+            add("attention",
+                f"{name!r}: {code['count']} value(s) are exactly {_num(code['value'])} (rows "
+                f"{', '.join(map(str, code['rows'][:3]))}{' ...' if code['count'] > 3 else ''}), while every other value "
+                + (f"is {_num(code['next'])} or more" if code["value"] < 0 else f"is {_num(code['next'])} or less")
+                + ": looks like a code for 'missing', not a measurement",
+                f"{base}.numeric.missing_code")
         if num.get("long_digits"):
             add("attention" if not num.get("integers") else "info",
                 f"{name!r}: {num['long_digits']} number(s) with more than 15 digits "
@@ -109,3 +117,7 @@ def build_highlights(table: str, prof: dict) -> list[dict]:
         names = ", ".join(repr(c) for c in prof["constant_columns"][:3])
         add("info", f"{len(prof['constant_columns'])} column(s) hold a single value: {names}", "constant_columns")
     return out
+
+
+def _num(x) -> str:
+    return f"{x:g}" if isinstance(x, float) else str(x)

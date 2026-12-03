@@ -335,7 +335,11 @@ def _cast_losses(con, stg, raw_table, lineage, set_to_null, max_examples) -> dic
         if rc is None or typ == "VARCHAR":
             continue
         excluded = set_to_null.get(c, set())
-        excl = ("AND trim(r." + ident(rc) + ") NOT IN (" + ", ".join("'" + v.replace("'", "''") + "'" for v in excluded) + ")"
+        # nulled on purpose by a replace step: the same text, or the same value once typed ('-01' is -1)
+        texts = ", ".join("'" + v.replace("'", "''") + "'" for v in excluded)
+        typed = ", ".join(f"TRY_CAST('{v.replace(chr(39), chr(39) * 2)}' AS {typ})" for v in excluded)
+        raw_v = f"trim(r.{ident(rc)})"
+        excl = (f"AND NOT ({raw_v} IN ({texts}) OR COALESCE(TRY_CAST({raw_v} AS {typ}) IN ({typed}), FALSE))"
                 if excluded else "")
         where = (f"FROM {ident(stg)} s JOIN {ident(raw_table)} r ON r.rowid + 1 = s.{ROW} "
                  f"WHERE s.{ident(c)} IS NULL AND r.{ident(rc)} IS NOT NULL AND trim(r.{ident(rc)}) <> '' {excl}")

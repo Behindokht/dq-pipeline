@@ -312,7 +312,33 @@ def _numeric_stats(con, table, column, v, decimal_comma, s) -> dict:
             {"row": int(row), "value": val} for row, val in con.execute(
                 f"SELECT row, x FROM {src} AND (x < {lo} OR x > {hi}) "
                 f"ORDER BY abs(x - {stats['median']}) DESC LIMIT {s.max_examples}").fetchall()]
+    stats["missing_code"] = _missing_code(con, src, n, mn, mx, s)
     return {k: (round(val, 6) if isinstance(val, float) else val) for k, val in stats.items()}
+
+
+# Numbers that data providers write for "no value": NOAA's -9.99, survey 999, a -1 count.
+MISSING_CODES_LOW = (-0.99, -1, -9, -9.9, -9.99, -99, -99.9, -99.99, -999, -999.9, -999.99, -9999, -9999.9, -99999)
+MISSING_CODES_HIGH = (999, 9999, 99999, 999999, 9999999, 99999999)
+
+
+def _missing_code(con, src: str, n: int, mn, mx, s) -> dict | None:
+    """A value that stands for "missing": a known code that is the column's lowest (or
+    highest) value, occurs at least 3 times, and stands apart from every other value:
+    the only negative value (for -1: every other value is 1 or more, so -1/0/1 columns
+    are left alone), or more than ten times the next highest value."""
+    for code, low in ((mn, True), (mx, False)):
+        if code is None or code not in (MISSING_CODES_LOW if low else MISSING_CODES_HIGH):
+            continue
+        k, nxt = con.execute(f"SELECT COUNT(*) FILTER (WHERE x = {code}), "
+                             f"{'MIN' if low else 'MAX'}(x) FILTER (WHERE x <> {code}) FROM {src}").fetchall()[0]
+        if k < 3 or nxt is None or n - k < 3:
+            continue
+        apart = (nxt >= (1 if code == -1 else 0)) if low else (nxt > 0 and code > 10 * nxt)
+        if apart:
+            rows = [r[0] for r in con.execute(f"SELECT row FROM {src} AND x = {code} ORDER BY row "
+                                              f"LIMIT {s.max_examples}").fetchall()]
+            return {"value": code, "count": k, "next": nxt, "rows": rows}
+    return None
 
 
 FREQUENCIES = [  # (name, median gap range in days)

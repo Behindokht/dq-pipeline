@@ -99,20 +99,32 @@ def detect_csv(path: Path) -> dict:
         header = sum(_kind(v) == "text" for v in first) >= 0.5 * len(first)
         return {"delimiter": ",", "header": header, "encoding": enc}
     _, delim, counts, common = best
-    skip = next(i for i, c in enumerate(counts) if c == common)
-    skip = sum(ln.count("\n") + 1 for ln in lines[:skip])      # records -> physical lines
+    skip_records = next(i for i, c in enumerate(counts) if c == common)
+    skip = sum(ln.count("\n") + 1 for ln in lines[:skip_records])      # records -> physical lines
     first = _split(lines[skip], delim)
     header = sum(_kind(v) == "text" for v in first) >= 0.5 * len(first)
     settings = {"delimiter": delim, "header": header, "encoding": enc}
+    notes = []
     if skip:
         settings["skip_rows"] = skip
+        above = _split(lines[skip_records - 1], delim)
+        if (not header and common + 1 > len(above) >= (common + 1) / 2
+                and sum(_kind(v) == "text" for v in above) == len(above)):
+            notes.append(f"line {skip} looks like the column names ({', '.join(a.strip() for a in above)}) but names "
+                         f"{len(above)} of the {common + 1} columns, so the file itself is inconsistent: read without "
+                         f"it, as column0 to column{common}. Check which column has no name, then give them names "
+                         f"with a rename step")
+        else:
+            notes.append(f"skipped {skip} line(s) above the table, e.g. {lines[0][:60]!r}")
     rows = [_split(ln, delim) for ln in lines[skip + (1 if header else 0):] if ln.strip()]
     names = first if header else [f"column {i + 1}" for i in range(len(first))]
     markers, also = csv_markers(names, rows)
     if markers:
         settings["na_values"] = markers
-        settings["_notes"] = [f"missing-value marker(s) {markers}: read as empty"] + [
+        notes += [f"missing-value marker(s) {markers}: read as empty"] + [
             f"column {c!r} is text and holds {m!r}, which will also become empty there" for c, m in also]
+    if notes:
+        settings["_notes"] = notes
     return settings
 
 

@@ -36,7 +36,9 @@ def step_rules(an: Analysis) -> None:
         st.markdown("### Suggested")
     for s in gen:
         (k, v), = s.config.items()
-        checkbox(f"Switch off the built-in check “{k.replace('_', ' ')}”", f"use:{skey(s)}")
+        label = (f"Switch off the built-in check “{k.replace('_', ' ')}”" if v == "off" else
+                 f"Make the built-in check “{k.replace('_', ' ')}” a note, not a warning")
+        checkbox(label, f"use:{skey(s)}")
         st.markdown(f"<div class='dqp-why'>{e(s.note)}</div>", unsafe_allow_html=True)
     for s in rules:
         checkbox(f"{s.table}: {s.note}", f"use:{skey(s)}")

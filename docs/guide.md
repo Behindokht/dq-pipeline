@@ -561,6 +561,31 @@ connect to the internet at all (checked at the start, shown in the interface). W
 computer without offline mode, what stays on disk, the demo and what has been tested:
 [SECURITY.md](../SECURITY.md).
 
+## Tried on 18 public datasets
+
+To see how it does on data nobody prepared for it, `scripts/try_public_datasets.py` downloads 18
+public files (FiveThirtyEight, DataHub, Our World in Data, Plotly, Kaggle's Titanic, Tableau's
+Superstore, Microsoft's AdventureWorks and others: 13 CSV, 5 Excel, from 56 rows to 264,000) and runs
+each through `dqp init`, the config as written, and the config with every suggestion accepted. None
+stops with an error; the largest takes about 12 seconds.
+
+What they showed, and what changed because of it:
+
+| Dataset | Found | Now |
+|---|---|---|
+| NOAA CO2 (DataHub) | months without a measurement written as -9.99, -0.99 and -1 (196 rows), and the run said PASSED | a number such as -9.99 or 9999 that is the column's extreme, repeats and stands apart is reported as a likely code for "missing" (WARN); `init` proposes a `replace` step that makes it empty |
+| NOAA CO2 | the first line names 6 columns, the rows have 7; it was skipped without a word | `init` says so and asks for names; it also mentions title lines it skips |
+| AdventureWorks | `ResellerKey` is -1 on internet sales; with the new step, the "always filled" suggestion failed | a column with a code for missing is not proposed as always filled |
+| AdventureWorks, Titanic | postal codes (`T2P 2G8`) and tickets (`PC 17599`) read as numbers with 20-25% "not numeric" | proposed as text columns |
+| NBA games | 12,639 of 25,065 days "missing": the off-season | when most dates hold many rows and over 30% of days have none, `init` proposes making the gap check a note |
+| CO2, in the browser | three `replace` suggestions on one table had one key: the page stopped | one key per column; tested |
+
+Still flagged after accepting every suggestion, as real findings: 4 ages written "Unknown" (police
+killings), 221 days without orders in Superstore, 5 in the invoice data, 13 repeated hire dates.
+Wine quality has 240 exact duplicate rows; accepting the suggestion sets them aside, but whether two
+identical wine samples are a mistake is a question for the person, which is why the step asks for a
+reason.
+
 ## Known limits
 
 Found by testing on purpose, kept here so nothing is overclaimed:
@@ -642,6 +667,12 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   the original name stays in the lineage in `cleaning.json`.
 - **The live LLM APIs:** Gemini is called every week by the `ai-summary` workflow (see "Measured with
   a real model"). The Anthropic and OpenAI clients are tested against fake servers only.
+- **A title line that contains the delimiter** ("Prices, March export" above a CSV) is read as the
+  header. Taking the second line instead would break files that have a units row under the header.
+- **Codes for missing** are recognised from a fixed list (-1, -9.99, -99, -999, 9999 ...) and only
+  when they stand apart from every other value; others need a `replace` step written by hand.
+- **Years as numbers** (`year: 2014`) are profiled as numbers, so yearly gaps are not checked; a
+  date column is.
 - **Hosted mode** limits what one session can do, not how many sessions run at once: many visitors
   with big files at the same time can still fill the server's memory. The host's own limits (memory,
   instances) are the last line. Python reads uploaded workbooks outside DuckDB (openpyxl, pandas);

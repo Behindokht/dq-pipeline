@@ -117,6 +117,8 @@ def skey(s: Suggestion) -> str:
             return f"cleaning:{s.table}:parse_numbers:{s.config[kind]['decimal']}"
         if kind == "drop_rows" and "totals row" in (s.note or ""):   # next to the footer step
             return f"cleaning:{s.table}:drop_rows:totals"
+        if s.subject:                            # one step per column (replace a code for missing)
+            return f"cleaning:{s.table}:{kind}:{s.subject}"
         return f"cleaning:{s.table}:{kind}"
     if s.section == "text_columns":          # IDs and long numbers are separate proposals on one table
         return f"text:{s.table}" + ("" if not (s.note or "").startswith("numbers with more than 15") else ":long")
@@ -187,7 +189,9 @@ def step_label(s: Suggestion) -> str:
             "trim_whitespace": lambda: "remove spaces around values",
             "drop_rows": lambda: "set aside totals rows" if "totals row" in (s.note or "") else "set aside rows that are not data",
             "drop_duplicates": lambda: "set aside exact duplicate rows",
-            "parse_numbers": lambda: f"read {', '.join(v['columns'])} as numbers"}.get(kind, lambda: kind)()
+            "parse_numbers": lambda: f"read {', '.join(v['columns'])} as numbers",
+            "replace": lambda: f"make {', '.join(map(str, v['values']))} in {v['column']} empty (a code for missing)",
+            }.get(kind, lambda: kind)()
 
 
 def style() -> None:
