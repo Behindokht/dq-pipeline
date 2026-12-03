@@ -100,7 +100,7 @@ cleaning: 10 change(s), 2 row(s) moved to rejected_ tables
 ## Use it in the browser
 
 ```bash
-pip install "dq-pipeline[gui] @ git+https://github.com/Behindokht/dq-pipeline"
+pip install "dq-pipeline[gui]"
 dqp gui
 ```
 
@@ -171,7 +171,7 @@ cloud metadata address, a zip bomb, a query that never ends.
 ## Quick start: check and clean your own file (command line)
 
 ```bash
-pip install git+https://github.com/Behindokht/dq-pipeline
+pip install dq-pipeline
 
 dqp init data/sales.xlsx            # 1. writes configs/sales.yaml by looking at the file
                                     #    (or a Google Sheets link: dqp init "https://docs.google.com/...")
@@ -284,6 +284,11 @@ compares with it. Runs in the same session are compared with the one before with
 Add `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` as a repository secret to have the
 summary written by an LLM; without one the template writes it. A separate workflow (`ai-summary`,
 weekly and on demand) runs the summary with the real Gemini model; see "Measured with a real model".
+
+**Releases:** publishing a GitHub release `vX.Y.Z` runs `release.yml`: it checks that the tag
+matches `dqp.__version__`, builds the package, runs `twine check`, installs the wheel in a clean
+environment, and publishes to [PyPI](https://pypi.org/project/dq-pipeline/) by trusted publishing
+(PyPI trusts this workflow through GitHub's OpenID Connect token; no password or token is stored).
 
 The thesis data is licensed and not in the repo, so it runs only locally. Its report reaches the
 site as a snapshot:

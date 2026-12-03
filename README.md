@@ -1,5 +1,6 @@
 # dq-pipeline
 
+[![PyPI](https://img.shields.io/pypi/v/dq-pipeline)](https://pypi.org/project/dq-pipeline/)
 [![pipeline](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
 [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fbehindokht.github.io%2Fdq-pipeline%2Fbadges%2Fcoverage-badge.json)](https://github.com/Behindokht/dq-pipeline/actions/workflows/pipeline.yml)
 ![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -32,7 +33,7 @@ your session only, then deleted) · **Live reports:** https://behindokht.github.
 ## Quick start
 
 ```bash
-pip install "dq-pipeline[gui] @ git+https://github.com/Behindokht/dq-pipeline"
+pip install "dq-pipeline[gui]"      # from PyPI; leave out [gui] for the command line only
 
 dqp gui                              # step by step in the browser, on your own computer
 # or on the command line:

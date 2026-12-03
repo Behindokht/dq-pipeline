@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install exactly as the README says (pinned to this commit), in a clean venv
+      - name: Install as the README says, but this commit instead of the PyPI release, in a clean venv
         run: |
           python -m venv /tmp/venv
           /tmp/venv/bin/pip install "dq-pipeline[gui] @ git+${{ github.server_url }}/${{ github.repository }}@${{ github.sha }}"

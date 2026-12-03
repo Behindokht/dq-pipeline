@@ -39,7 +39,7 @@ def test_every_install_hint_names_the_real_package():
         for m in re.finditer(r"pip install[^\n`]*", text):
             line = m.group(0)
             assert not re.search(r"['\"\s]dqp(\[|['\"\s]|$)", line), f"{f.name}: {line}"
-    assert f'pip install "{DIST_NAME}[gui] @ git+' in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f'pip install "{DIST_NAME}[gui]"' in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_gui_files_are_package_data():
