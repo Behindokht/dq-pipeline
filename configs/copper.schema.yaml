@@ -1,0 +1,28 @@
+# Columns and types of copper, pinned from run 2a36517f4716.
+# Each run checks its cleaned tables against this file: a missing column or a changed type FAILs,
+# a new column WARNs. Edit it by hand, or pin again with: dqp pin-schema <config>
+dataset: copper
+pinned_from_run: 2a36517f4716
+tables:
+  stg_monthly_series:
+    month: date
+    cu_usd: numeric
+    cu_eur: numeric
+    cu_real: numeric
+    al_usd: numeric
+    al_real: numeric
+    gold_usd: numeric
+    gold_real: numeric
+    tin_usd: numeric
+    tin_real: numeric
+    brent_usd: numeric
+    brent_real: numeric
+    dxy: numeric
+    ratio: numeric
+    ratio_ma12: numeric
+    corr36: numeric
+    cu_rec_pct: numeric
+    al_rec_pct: numeric
+    gold_rec_pct: numeric
+    tin_rec_pct: numeric
+    brent_rec_pct: numeric

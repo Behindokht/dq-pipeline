@@ -90,3 +90,8 @@ summary:
   provider: auto          # Anthropic or OpenAI if an API key is set, else the template
   key_columns:
     monthly_series: [cu_usd, cu_real, ratio, gold_usd, brent_usd]
+
+# The columns and types of the cleaned panel are pinned (dqp pin-schema): a re-export
+# that renames, drops or retypes a column FAILs instead of running on half the data.
+comparison:
+  schema_file: configs/copper.schema.yaml

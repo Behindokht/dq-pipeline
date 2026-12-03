@@ -72,4 +72,6 @@ def test_a_version_that_is_not_a_known_number(tmp_path, bad):
 def test_the_repository_configs_state_their_version():
     root = Path(__file__).resolve().parents[1]
     for p in [*(root / "configs").glob("*.yaml"), *(root / "configs" / "smoke").glob("*.yaml")]:
+        if p.name.endswith(".schema.yaml"):           # a pinned schema (dqp pin-schema), not a config
+            continue
         assert yaml.safe_load(p.read_text(encoding="utf-8")).get("config_version") == CONFIG_VERSION, p.name
