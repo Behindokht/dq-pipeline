@@ -554,6 +554,11 @@ profiling:                       # optional, these are the defaults
 The copper file is the monthly series exported from
 [copper-market-analysis](https://github.com/behindokht/copper-market-analysis).
 
+## Sensitive data
+
+What leaves the computer, what stays on disk, the demo and what has been tested:
+[SECURITY.md](../SECURITY.md).
+
 ## Known limits
 
 Found by testing on purpose, kept here so nothing is overclaimed:

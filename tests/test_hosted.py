@@ -198,9 +198,12 @@ def test_dqp_gui_hosted_starts_streamlit_for_a_server(monkeypatch):
     assert main(["gui", "--hosted", "--port", "8080"]) == 0
     cmd = " ".join(seen["cmd"])
     assert "--server.maxUploadSize 50" in cmd and "--server.headless true" in cmd
+    assert "--server.address 0.0.0.0" in cmd                  # a server must be reachable
     assert seen["env"]["DQP_HOSTED"] == "1"
     assert main(["gui", "--no-browser"]) == 0
-    assert seen["env"] is None and "--server.maxUploadSize 500" in " ".join(seen["cmd"])
+    local = " ".join(seen["cmd"])
+    assert seen["env"] is None and "--server.maxUploadSize 500" in local
+    assert "--server.address 127.0.0.1" in local               # only this computer, not the Wi-Fi
 
 
 def test_a_typed_path_cannot_reach_the_servers_files(session):

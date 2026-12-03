@@ -80,3 +80,11 @@ def test_stopping_dqp_gui_stops_its_server(tmp_path):
     while serving() and time.time() < deadline:
         time.sleep(0.5)
     assert not serving()
+
+
+def test_workbooks_are_read_with_safe_xml():
+    """openpyxl parses a workbook's XML with defusedxml when it is installed: a dependency."""
+    import openpyxl.xml
+    assert openpyxl.xml.DEFUSEDXML
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"defusedxml>=' in text

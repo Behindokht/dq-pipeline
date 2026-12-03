@@ -23,7 +23,11 @@ def launch(port: int | None = None, open_browser: bool = True, hosted: bool = Fa
         return 1
     cmd = [sys.executable, "-m", "streamlit", "run", str(APP), "--browser.gatherUsageStats", "false",
            "--server.headless", "false" if open_browser else "true", "--client.toolbarMode", "viewer",
-           "--server.maxUploadSize", str(MAX_UPLOAD_MB if hosted else 500)]
+           "--server.maxUploadSize", str(MAX_UPLOAD_MB if hosted else 500),
+           # On your own computer the app can read your files (rules are SQL): only this computer may
+           # open it. Without an address Streamlit listens on every network the computer is on, so
+           # anyone on the same Wi-Fi could. A hosted server must be reachable, and is locked instead.
+           "--server.address", "0.0.0.0" if hosted else "127.0.0.1"]
     env = {**os.environ, "DQP_HOSTED": "1"} if hosted else None
     if port:
         cmd += ["--server.port", str(port)]
