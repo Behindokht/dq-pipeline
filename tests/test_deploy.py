@@ -24,6 +24,13 @@ def test_the_demo_entry_runs_the_app_in_hosted_mode(monkeypatch):
     hosted._root.set(None)
 
 
+def test_the_demo_runs_the_code_of_its_checkout():
+    # running the entry here would switch hosted mode on for the whole test session
+    entry = (DEPLOY / "streamlit_app.py").read_text(encoding="utf-8")
+    switch, path = entry.index('os.environ["DQP_HOSTED"] = "1"'), entry.index("sys.path.insert(0,")
+    assert switch < path < entry.index("from dqp")
+
+
 def test_the_demo_settings_match_the_app():
     tomllib = pytest.importorskip("tomllib")        # Python 3.11+
     cfg = tomllib.loads((DEPLOY / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
