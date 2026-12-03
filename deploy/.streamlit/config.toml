@@ -1,0 +1,16 @@
+# Settings for the hosted demo only (read because deploy/streamlit_app.py is the entry point).
+[server]
+maxUploadSize = 50          # MB; dqp.hosted.MAX_UPLOAD_MB checks it again
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+[theme]
+base = "light"
+primaryColor = "#E30613"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F4F4"
+textColor = "#111111"

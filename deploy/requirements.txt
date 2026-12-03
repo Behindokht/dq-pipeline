@@ -1,0 +1,2 @@
+# The hosted demo installs dq-pipeline from this repository (main branch), with the browser interface.
+dq-pipeline[gui] @ git+https://github.com/Behindokht/dq-pipeline

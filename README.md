@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-443 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+445 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -183,6 +183,11 @@ closes these (details in `src/dqp/hosted.py`):
   zeros can unpack to gigabytes).
 - **Nothing is kept:** a session's folder is removed when the tab closes, after an hour at the latest.
   The page says so and asks visitors not to upload personal or confidential data.
+
+The public demo runs from `deploy/` on Streamlit Community Cloud: `deploy/streamlit_app.py` switches
+hosted mode on before anything else is imported, so the demo cannot start without it;
+`deploy/requirements.txt` installs this repository with the GUI extra, and
+`deploy/.streamlit/config.toml` sets the 50 MB upload limit and the colours.
 
 Tests try each of these: reading another session's file or `/etc/passwd` from a rule, copying out,
 attaching another database, `INSTALL httpfs`, a settings file pointing at `/etc/passwd` or at the
