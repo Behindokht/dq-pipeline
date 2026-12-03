@@ -1,2 +1,4 @@
 # The hosted demo installs dq-pipeline from this repository (main branch), with the browser interface.
 dq-pipeline[gui] @ git+https://github.com/Behindokht/dq-pipeline
+# Named here too, so the demo reinstalls when it is added: openpyxl reads workbook XML safely with it.
+defusedxml>=0.7
