@@ -19,6 +19,7 @@ from dqp import (
     export,  # export.export_run, looked up at call time (tests replace it)
     hosted,
     pipeline,
+    privacy,
 )
 from dqp.compare import STATE_FILE, load_state
 from dqp.config import DatasetConfig
@@ -43,10 +44,10 @@ def step_results(an: Analysis) -> None:
         nav(next_label="")
         return
     desc = st.text_area("What is this data? (optional, shown in the report)", key="desc", height=68)
-    if hosted.active():
+    if hosted.active() or privacy.active():
         ai = False
-        st.caption("On this demo the summary is written by the built-in template; no AI model is used. "
-                   "The checks are the same.")
+        st.caption(("Offline mode" if privacy.active() else "On this demo") + ": the summary is written by the "
+                   "built-in template; no AI model is used. The checks are the same.")
     else:
         has_key = any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"))
         ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,

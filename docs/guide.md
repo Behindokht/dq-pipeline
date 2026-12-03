@@ -426,7 +426,7 @@ Everything lands in `outputs/<dataset>/`:
 | `facts.json` | every number the summary may use, by ID |
 | `summary.md` | the plain-language summary, numbers rendered from `facts.json` |
 | `summary.json` | template or LLM, model, checker results, rejected drafts and why |
-| `report.html` | the visual report: one self-contained file, opens offline in any browser |
+| `report.html` | the visual report: one self-contained file: no web fonts or scripts, opens offline in any browser |
 | `run_log.json` | what ran, on which inputs (file fingerprints), with what result |
 
 Design choices:
@@ -556,7 +556,9 @@ The copper file is the monthly series exported from
 
 ## Sensitive data
 
-What leaves the computer, what stays on disk, the demo and what has been tested:
+dq-pipeline has no server of its own. `dqp gui --offline` and `dqp run --offline` make it unable to
+connect to the internet at all (checked at the start, shown in the interface). What leaves the
+computer without offline mode, what stays on disk, the demo and what has been tested:
 [SECURITY.md](../SECURITY.md).
 
 ## Known limits

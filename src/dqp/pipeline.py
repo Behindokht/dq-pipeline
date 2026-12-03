@@ -41,7 +41,7 @@ from pathlib import Path
 
 import duckdb
 
-from dqp import __version__, hosted
+from dqp import __version__, hosted, privacy
 from dqp.cleaning import CleaningError, build_mart, build_staging, table_coverage
 from dqp.compare import STATE_FILE, compare, drift_checks, find_baseline, load_schema, run_state, schema_checks
 from dqp.config import load_config
@@ -75,9 +75,14 @@ def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None 
     provider from the config (used by the tests); compare_to overrides
     comparison: baseline (an earlier run folder or its state.json)."""
     config, config_hash = load_config(config_path)
-    hosted_note = None
+    hosted_note = offline_note = None
     if hosted.active():                    # a public server: only this session's files, no LLM key
         config, hosted_note = hosted.check_config(config, compare_to)
+    if privacy.active():                   # nothing may leave this computer: checked, not promised
+        privacy.block_network()
+        config, offline_note = privacy.check_config(config)
+        if not hosted.active():
+            hosted.use_root(*_needed_folders(config, compare_to))
     out_dir = Path(config.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     db_path = out_dir / f"{config.dataset}.duckdb"
@@ -103,6 +108,8 @@ def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None 
         log["config_version_note"] = config._version_note
     if hosted_note:
         log["hosted_note"] = hosted_note
+    if privacy.active():
+        log["offline"] = {"note": offline_note, "check": privacy.check()[1]}
 
     con = hosted.connect(db_path)
     try:
@@ -240,6 +247,23 @@ def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None 
     log["summary_text"] = summary["text"]
     log["comparison_detail"] = comparison
     return log
+
+
+def _needed_folders(config, compare_to=None) -> list[Path]:
+    """Offline mode: the folders SQL may read and write (the output folder first, for
+    DuckDB's temporary files), so it can reach the data and nothing else."""
+    out = Path(config.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    folders = [out]
+    for s in config.sources:
+        if s.type in ("csv", "excel"):
+            folders.append(Path(s.path).parent)
+    cmp = config.comparison
+    for p in (cmp.schema_file, compare_to, None if cmp.baseline in ("previous", "none") else cmp.baseline):
+        if p:
+            p = Path(p)
+            folders.append(p if p.is_dir() else p.parent)
+    return list(dict.fromkeys(f.resolve() for f in folders))
 
 
 def _baseline(baseline: str, out_dir: Path, dataset: str) -> tuple[dict | None, str]:

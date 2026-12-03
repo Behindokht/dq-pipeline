@@ -42,7 +42,7 @@ MEMORY = "1GB"
 THREADS = 2
 STALE_AFTER = 3600
 
-_root: ContextVar[Path | None] = ContextVar("dqp_hosted_root", default=None)
+_root: ContextVar[tuple[Path, ...] | None] = ContextVar("dqp_hosted_root", default=None)
 
 
 class HostedError(Exception):
@@ -53,36 +53,44 @@ def active() -> bool:
     return os.environ.get(ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def use_root(path: str | Path) -> None:
-    """The session's folder: the only one its SQL may touch (set by the GUI per script run)."""
-    _root.set(Path(path).resolve())
+def use_root(*paths: str | Path) -> None:
+    """The folders SQL may touch: in hosted mode the session's folder (set by the GUI per
+    script run); in offline mode the folders the run needs. The first holds DuckDB's
+    temporary files."""
+    _root.set(tuple(Path(p).resolve() for p in paths) or None)
 
 
 def session_root() -> Path:
-    root = _root.get()
-    if root is None:                      # fail closed: no folder, no data access
-        raise HostedError("hosted mode is on but no session folder is set, so no data can be read")
-    return root
+    roots = _root.get()
+    if not roots:                         # fail closed: no folder, no data access
+        raise HostedError("hosted or offline mode is on but no folder is set, so no data can be read")
+    return roots[0]
 
 
 def connect(database: str | Path = ":memory:", read_only: bool = False) -> duckdb.DuckDBPyConnection:
-    """duckdb.connect, locked to the session's folder in hosted mode."""
-    if not active():
+    """duckdb.connect, locked to the allowed folders in hosted or offline mode: no other
+    files, no network, no extensions, settings locked. Hosted adds memory and time limits."""
+    from dqp import privacy
+    is_hosted = active()
+    if not (is_hosted or privacy.active()):
         return duckdb.connect(str(database), read_only=read_only)
     root = session_root()
-    con = duckdb.connect(str(database), read_only=read_only,
-                         config={"autoinstall_known_extensions": False, "autoload_known_extensions": False,
-                                 "memory_limit": MEMORY, "threads": THREADS})
+    config = {"autoinstall_known_extensions": False, "autoload_known_extensions": False}
+    if is_hosted:
+        config |= {"memory_limit": MEMORY, "threads": THREADS}
+    con = duckdb.connect(str(database), read_only=read_only, config=config)
     tmp = root / ".duckdb_tmp"
-    tmp.mkdir(exist_ok=True)
-    folder = str(root).replace("'", "''") + os.sep
-    con.execute(f"SET allowed_directories=['{folder}']")
+    tmp.mkdir(parents=True, exist_ok=True)
+    folders = ", ".join("'" + str(r).replace("'", "''") + os.sep + "'" for r in _root.get())
+    con.execute(f"SET allowed_directories=[{folders}]")
     con.execute(f"SET temp_directory='{str(tmp).replace(chr(39), chr(39) * 2)}'")
+    con.execute("SET disabled_filesystems = 'HTTPFileSystem,S3FileSystem'")
     con.execute("SET enable_external_access=false")
     con.execute("SET lock_configuration=true")
-    timer = threading.Timer(RUN_SECONDS, _interrupt, [weakref.ref(con)])
-    timer.daemon = True
-    timer.start()
+    if is_hosted:
+        timer = threading.Timer(RUN_SECONDS, _interrupt, [weakref.ref(con)])
+        timer.daemon = True
+        timer.start()
     return con
 
 

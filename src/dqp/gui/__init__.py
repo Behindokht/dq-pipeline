@@ -15,7 +15,7 @@ THEME = {"theme.base": "light", "theme.primaryColor": "#E30613", "theme.backgrou
          "theme.secondaryBackgroundColor": "#F4F4F4", "theme.textColor": "#111111"}
 
 
-def launch(port: int | None = None, open_browser: bool = True, hosted: bool = False) -> int:
+def launch(port: int | None = None, open_browser: bool = True, hosted: bool = False, offline: bool = False) -> int:
     try:
         import streamlit  # noqa: F401
     except ImportError:
@@ -28,7 +28,8 @@ def launch(port: int | None = None, open_browser: bool = True, hosted: bool = Fa
            # open it. Without an address Streamlit listens on every network the computer is on, so
            # anyone on the same Wi-Fi could. A hosted server must be reachable, and is locked instead.
            "--server.address", "0.0.0.0" if hosted else "127.0.0.1"]
-    env = {**os.environ, "DQP_HOSTED": "1"} if hosted else None
+    extra = {**({"DQP_HOSTED": "1"} if hosted else {}), **({"DQP_OFFLINE": "1"} if offline else {})}
+    env = {**os.environ, **extra} if extra else None
     if port:
         cmd += ["--server.port", str(port)]
     for k, v in THEME.items():

@@ -9,9 +9,9 @@ import streamlit as st
 import yaml
 from pydantic import ValidationError
 
-from dqp import hosted, pipeline  # pipeline.run, looked up at call time (tests replace it)
+from dqp import hosted, pipeline, privacy  # pipeline.run, looked up at call time (tests replace it)
 from dqp.config import ConfigVersionError, DatasetConfig, check_config_version, slugify
-from dqp.gui.common import EXAMPLE, reset, save_upload, show_error, ss, work_dir
+from dqp.gui.common import EXAMPLE, privacy_panel, reset, save_upload, show_error, ss, work_dir
 from dqp.init import Analysis, analyse
 
 
@@ -22,11 +22,15 @@ def step_data() -> None:
                     "demo: your file is processed on this server for your session only and deleted when you close "
                     "the tab (within an hour at the latest). Please don't upload personal or confidential data; "
                     "for that, install dq-pipeline and run it on your own computer.")
+    elif privacy.active():
+        st.markdown("A CSV or Excel file.")
     else:
-        st.markdown("A CSV or Excel file, or a Google Sheet. Everything runs on this computer.")
-    how = st.radio("Where is the data?", ["Upload a file", "Google Sheets link", "Try the example",
-                                          "Saved settings"],
-                   horizontal=True, key="how", label_visibility="collapsed")
+        st.markdown("A CSV or Excel file, or a Google Sheet.")
+    privacy_panel()
+    ways = ["Upload a file", "Google Sheets link", "Try the example", "Saved settings"]
+    if privacy.active():                   # a sheet is downloaded from Google
+        ways.remove("Google Sheets link")
+    how = st.radio("Where is the data?", ways, horizontal=True, key="how", label_visibility="collapsed")
     src = None
     if how == "Saved settings":
         return saved_settings()

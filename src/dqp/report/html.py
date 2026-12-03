@@ -446,9 +446,8 @@ def build_report(con, config, log: dict, checks: dict, cleaning: dict, coverage:
     css = resources.files("dqp.report").joinpath("style.css").read_text(encoding="utf-8")
     rc = config.report
     title = f"{config.dataset.replace('_', ' ').title()} Data Quality"
-    head = (f'<title>{e(title)}</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n'
-            f'<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-            f'<link rel="stylesheet" href="{FONTS}">\n<style>\n{css}\n</style>')
+    # no links to other sites: the report opens offline and tells no one it was opened
+    head = f'<title>{e(title)}</title>\n<style>\n{css}\n</style>'
     sections = "".join([
         _verdict(log), _summary(summary), _checks(checks, rc.show_values),
         _since(log, comparison, rc.show_values), _cleaning(con, cleaning, rc),

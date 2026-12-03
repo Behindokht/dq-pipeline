@@ -36,6 +36,7 @@ your session only, then deleted) · **Live reports:** https://behindokht.github.
 pip install "dq-pipeline[gui]"      # from PyPI; leave out [gui] for the command line only
 
 dqp gui                              # step by step in the browser, on your own computer
+dqp gui --offline                    # the same, unable to reach the internet: for sensitive data
 # or on the command line:
 dqp init data/sales.xlsx             # looks at the file, writes configs/sales.yaml with proposals
 dqp run configs/sales.yaml           # -> outputs/sales/report.html, the cleaned tables, the logs
@@ -66,8 +67,9 @@ The thesis data is licensed: its public report shows the checks, not the values.
   everything passed"). [Results](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md#example-the-summary).
 - **Safe to host.** `dqp gui --hosted` locks each visitor's SQL to their own folder (no other files,
   no network), refuses paths and downloads from settings files, and never uses the server's API key.
-- **Sensitive data stays on your computer** unless you set an AI key, and then only names, counts
-  and headline values go out, not rows. [What goes where](https://github.com/Behindokht/dq-pipeline/blob/main/SECURITY.md).
+- **No server of ours.** No account, no tracking: it runs on your computer. With `--offline` it
+  cannot connect to the internet at all, and checks that it can't.
+  [What goes where](https://github.com/Behindokht/dq-pipeline/blob/main/SECURITY.md).
 - **Each run is compared with the last**: tables, columns, types, row counts, empty values, dates,
   checks that got worse.
 
@@ -76,7 +78,7 @@ The thesis data is licensed: its public report shows the checks, not the values.
 - [The full guide](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md): every layer, the report, comparing runs, automation, the AI
   summary and how it is checked, adding a dataset, known limits.
 - [Case study](https://github.com/Behindokht/dq-pipeline/blob/main/docs/case-study.md): the problem, the decisions and what they cost.
-- 447 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
+- 462 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
 
 Working on the code: `pip install -e ".[dev]"`, `pre-commit install`, `pytest`.
 Re-record the GIF with `python scripts/record_demo.py`.

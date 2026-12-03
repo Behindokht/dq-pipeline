@@ -58,3 +58,10 @@ header[data-testid="stHeader"] { background: transparent; }
   .dqp-steps { gap: .8rem; }
   .dqp-verdict .big { font-size: 2.2rem; }
 }
+
+.dqp-offline { display: inline-block; margin-left: .7rem; padding: .05rem .5rem; border: 1px solid var(--ink, #111);
+  border-radius: 2px; font: 600 .68rem/1.6 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .08em;
+  text-transform: uppercase; vertical-align: middle; }
+.dqp-privacy { border-left: 3px solid var(--ink, #111); padding: .55rem .85rem; margin: .4rem 0 1rem;
+  background: #f6f6f6; font-size: .9rem; line-height: 1.5; }
+.dqp-privacy code { font-size: .82rem; }

@@ -492,3 +492,35 @@ def test_the_sheets_box_takes_only_google_sheets_links():
     at.text_input(key="url").set_value("/etc/passwd").run()
     assert "This is not a Google Sheets link" in at.error[0].value
     assert at.button(key="analyse").disabled
+
+
+def test_the_first_step_says_where_the_data_goes(monkeypatch):
+    for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    at = start()
+    panel = next(m.value for m in at.markdown if "class='dqp-privacy'" in m.value)
+    assert "Your data stays on this computer" in panel and "no tracking" in panel
+    assert "What could leave: Nothing" in panel and "dqp gui --offline" in panel
+    assert not any("googleapis" in m.value for m in at.markdown)      # the page asks no other site
+
+
+def test_the_whole_flow_works_offline(monkeypatch):
+    from dqp import hosted, privacy
+    monkeypatch.setenv(privacy.ENV, "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "would-be-sent")
+    try:
+        at = start()
+        head = next(m.value for m in at.markdown if 'class="dqp-head"' in m.value)
+        assert ">Offline</span>" in head
+        panel = next(m.value for m in at.markdown if "class='dqp-privacy'" in m.value)
+        assert "Offline mode: nothing leaves this computer" in panel and "was refused" in panel
+        assert "Google Sheets link" not in at.radio(key="how").options
+        at = finished_example()
+        assert not at.exception and at.session_state.result["status"] == "success"
+        assert at.session_state.result["offline"]["check"].endswith("was refused")
+        assert any("Offline mode: the summary is written by the built-in template" in c.value for c in at.caption)
+        at.button(key="prepare").click().run()                      # the export under the lock too
+        assert not at.exception and at.session_state.download["name"] == "shop_orders_clean.xlsx"
+    finally:
+        privacy.unblock_network()
+        hosted._root.set(None)

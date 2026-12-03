@@ -9,11 +9,12 @@ import shutil
 import tempfile
 import time
 import weakref
+from html import escape as e
 from pathlib import Path
 
 import streamlit as st
 
-from dqp import hosted
+from dqp import hosted, privacy
 from dqp.config import DatasetConfig
 from dqp.connectors import load_source
 from dqp.errors import explain
@@ -192,17 +193,43 @@ def step_label(s: Suggestion) -> str:
 def style() -> None:
     st.markdown((HERE / "style.css").read_text(encoding="utf-8").join(["<style>", "</style>"]),
                 unsafe_allow_html=True)
-    st.markdown('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600'
-                '&family=Inter+Tight:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">',
-                unsafe_allow_html=True)
+    if hosted.active():                    # on your own computer the page asks no other site for anything
+        st.markdown('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600'
+                    '&family=Inter+Tight:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">',
+                    unsafe_allow_html=True)
 
 
 def header() -> None:
     cells = "".join(
         f'<li class="{"on" if i == ss.step else "done" if i < ss.step else ""}">'
         f'<span>{i + 1:02d}</span>{name}</li>' for i, name in enumerate(STEPS))
-    st.markdown(f'<div class="dqp-head"><div class="dqp-title">Data Quality Pipeline</div>'
+    badge = ('<span class="dqp-offline" title="This app cannot connect to the internet: nothing leaves this '
+             'computer">Offline</span>' if privacy.active() else "")
+    st.markdown(f'<div class="dqp-head"><div class="dqp-title">Data Quality Pipeline{badge}</div>'
                 f'<ol class="dqp-steps">{cells}</ol></div>', unsafe_allow_html=True)
+
+
+def privacy_panel() -> None:
+    """What happens to the data, said plainly, on the first step."""
+    if hosted.active():
+        return                             # the hosted demo says what it does in its own words
+    if privacy.active():
+        refused, how = privacy.check()
+        st.markdown(
+            "<div class='dqp-privacy'><b>Offline mode: nothing leaves this computer.</b> "
+            "This app cannot connect to the internet at all"
+            + (f" ({e(how)})" if refused else f". <b>Warning:</b> {e(how)}") + ". "
+            "There is no dq-pipeline server, no account and no tracking. The AI summary and Google Sheets "
+            "are switched off; your file is read here and the results are written to a folder on this "
+            "computer that is removed when you close the app.</div>", unsafe_allow_html=True)
+        return
+    leaves = " ".join(e(s) for s in privacy.what_can_leave())
+    st.markdown(
+        "<div class='dqp-privacy'><b>Your data stays on this computer.</b> There is no dq-pipeline server, no "
+        "account and no tracking: the file is read here, and only this computer can open this page. "
+        f"<br>What could leave: {leaves} "
+        "<br>For a guarantee, start it with <code>dqp gui --offline</code>: then it cannot connect to the "
+        "internet at all.</div>", unsafe_allow_html=True)
 
 
 def nav(next_ok: bool = True, next_label: str = "Next", why: str = "", back: bool = True) -> None:

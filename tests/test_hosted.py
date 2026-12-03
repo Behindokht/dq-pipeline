@@ -71,7 +71,7 @@ def test_sql_reaches_only_the_sessions_own_folder(session, tmp_path):
 def test_without_a_session_folder_nothing_is_read(monkeypatch):
     monkeypatch.setenv(hosted.ENV, "1")
     hosted._root.set(None)
-    with pytest.raises(hosted.HostedError, match="no session folder"):
+    with pytest.raises(hosted.HostedError, match="no folder is set"):
         hosted.connect()
 
 

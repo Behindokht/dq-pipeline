@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from dqp import hosted
+from dqp import hosted, privacy
 from dqp.gui.common import header, keep_choices, ss, style, work_dir
 from dqp.gui.step_cleaning import step_cleaning
 from dqp.gui.step_data import step_data
@@ -26,7 +26,9 @@ from dqp.gui.step_rules import step_rules
 def main() -> None:
     st.set_page_config(page_title="Data Quality Pipeline", layout="wide", initial_sidebar_state="collapsed")
     style()
-    if hosted.active():                    # this session's SQL may only touch this session's folder
+    if privacy.active():                   # offline: no connection may leave this computer
+        privacy.block_network()
+    if hosted.active() or privacy.active():  # SQL may only touch this session's folder
         hosted.use_root(work_dir())
     ss.setdefault("step", 0)
     keep_choices()

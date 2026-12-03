@@ -50,6 +50,9 @@ def main(argv: list[str] | None = None) -> int:
                          help="exit with code 2 if any check FAILs or ERRORs (for CI)")
     run_cmd.add_argument("-v", "--verbose", action="store_true",
                          help="also print profile highlights, and the full error details if a run fails")
+    run_cmd.add_argument("--offline", action="store_true",
+                         help="guarantee that nothing leaves this computer: every connection to the internet is "
+                              "refused, no AI summary, no Google Sheets or downloads")
     run_cmd.add_argument("--compare-to", default=None, metavar="RUN",
                          help="compare with this earlier run (its output folder or state.json) instead of the "
                               "previous run in the output folder")
@@ -101,6 +104,9 @@ def main(argv: list[str] | None = None) -> int:
     gui_cmd = sub.add_parser("gui", help="open the step-by-step interface in the browser")
     gui_cmd.add_argument("--port", type=int, default=None, help="port to serve on (default 8501)")
     gui_cmd.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    gui_cmd.add_argument("--offline", action="store_true",
+                         help="guarantee that nothing leaves this computer: the app cannot connect to the "
+                              "internet at all (no AI summary, no Google Sheets)")
     gui_cmd.add_argument("--hosted", action="store_true",
                          help="for a public server: uploads up to 50 MB, SQL locked to each session's own "
                               "folder, no LLM key used, no browser window (see dqp/hosted.py)")
@@ -152,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "gui":
         from dqp.gui import launch
-        return launch(args.port, not (args.no_browser or args.hosted), args.hosted)
+        return launch(args.port, not (args.no_browser or args.hosted), args.hosted, args.offline)
     if args.command == "init":
         from dqp.init import write_config
         try:
@@ -207,6 +213,13 @@ def main(argv: list[str] | None = None) -> int:
     invalid = 0
 
     failed = 0
+    if args.offline:
+        import os
+
+        from dqp import privacy
+        os.environ[privacy.ENV] = "1"
+        privacy.block_network()
+        print(f"offline mode: nothing leaves this computer ({privacy.check()[1]})")
     for path in args.configs:
         try:
             log = run(path, compare_to=args.compare_to)
@@ -216,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         print(f"[{log['status']}] {log['dataset']}  run {log['run_id']}  -> {log['db_path']}")
+        if (log.get("offline") or {}).get("note"):
+            print(f"  note: {log['offline']['note']}")
         for k in ("config_version_note", "date_order_note"):
             if log.get(k):
                 print(f"  note: {log[k]}")

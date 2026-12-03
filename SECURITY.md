@@ -1,6 +1,35 @@
 # Security and sensitive data
 
-## Where your data goes
+**In short:** dq-pipeline has no server of its own. No account, no sign-up, no tracking, nothing sent
+to us. It runs on your computer and reads your file there. For sensitive data, start it in offline
+mode, and it cannot connect to the internet at all:
+
+```bash
+dqp gui --offline                 # the browser interface
+dqp run --offline configs/x.yaml  # the command line
+```
+
+## Offline mode: a guarantee, not a promise
+
+With `--offline` (or `DQP_OFFLINE=1`):
+
+- **The program refuses every connection to the internet,** and even every name lookup, except to
+  this computer itself. That covers everything in the program that could reach out: the AI
+  clients, Google Sheets, downloads.
+- **SQL cannot reach the web either.** DuckDB runs with outside access switched off and may read
+  only the folders the run needs (your data's folder and the output folder), so a rule cannot read
+  from a web address, download an extension or open another file on your computer. The settings are
+  locked, so a query cannot switch them back on.
+- **Whatever needs the internet is switched off and says so:** the AI summary (the built-in template
+  writes it instead, with the same facts), Google Sheets and downloads named in a config.
+- **It checks itself:** at the start it tries to reach the internet and shows that the attempt was
+  refused. The interface shows an "Offline" badge on every step and says so in words on the first.
+
+**Check it yourself:** switch off Wi-Fi and run it; everything works the same, because nothing needs
+the internet. The code is open: `src/dqp/privacy.py` is the offline mode, and `tests/test_offline.py`
+tries each way out and expects it to be refused.
+
+## Where your data goes without offline mode
 
 **On your own computer** (`pip install dq-pipeline`, then `dqp run` or `dqp gui`), the data does not
 leave the computer, with two exceptions you switch on yourself:
@@ -18,7 +47,8 @@ leave the computer, with two exceptions you switch on yourself:
   sensitive data should not be shared that way; export it and use the file instead.
 
 `dqp gui` opens a page that only this computer can reach (127.0.0.1). Streamlit's usage statistics
-are switched off. There is no other network traffic.
+are switched off. Neither the page nor the HTML report loads anything from another site (no web
+fonts, no scripts), so opening a report tells no one. There is no other network traffic.
 
 **What stays on disk:** the run writes the data to `outputs/<dataset>/`: the DuckDB file holds every
 table, `report.html` shows values unless `report: show_values: false`, and exports are plain files.
@@ -37,7 +67,9 @@ Tested, in the test suite: the hosted-mode lock against reading other files or o
 uploads, writing files, network access, installing extensions, settings files pointing elsewhere,
 oversized uploads and workbooks, endless queries; the summary checker against prompt injection
 through column names and cleaning reasons; formula injection in exports; that the local GUI is
-reachable only from this computer.
+reachable only from this computer; offline mode (Python connections and name lookups refused, SQL
+without web or outside-file access, AI summary, Google Sheets and downloads off) on the command line
+and through the whole browser flow; that the report and the page link to no other site.
 
 Not done: an independent security review or penetration test. The code is open, so anyone can read
 what it does.
