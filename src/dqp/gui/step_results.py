@@ -10,7 +10,6 @@ import zipfile
 from html import escape as e
 from pathlib import Path
 
-import duckdb
 import streamlit as st
 import streamlit.components.v1 as components
 import yaml
@@ -18,12 +17,13 @@ from pydantic import ValidationError
 
 from dqp import (
     export,  # export.export_run, looked up at call time (tests replace it)
+    hosted,
     pipeline,
 )
 from dqp.compare import STATE_FILE, load_state
 from dqp.config import DatasetConfig
 from dqp.export import ExportError
-from dqp.gui.common import VERDICT, accepted, checkbox, nav, show_error, ss, work_dir
+from dqp.gui.common import VERDICT, accepted, checkbox, nav, save_upload, show_error, ss, work_dir
 from dqp.gui.helpers import portable
 from dqp.init import Analysis
 from dqp.sql import ident
@@ -57,12 +57,12 @@ def step_results(an: Analysis) -> None:
              "Runs in this session are compared with the one before without it.")
     compare_to = None
     if earlier is not None:
-        compare_to = work_dir() / "earlier_state.json"
-        compare_to.write_bytes(earlier.getvalue())
         try:
+            compare_to = save_upload(earlier, ".", "earlier_state.json")
             load_state(compare_to)
-        except ValueError as exc:
-            st.error(str(exc).replace(str(compare_to), earlier.name))
+        except (ValueError, hosted.HostedError) as exc:
+            where = str(work_dir() / "earlier_state.json")
+            st.error(str(exc).replace(where, earlier.name).rstrip(".") + ".")
             compare_to = None
 
     cfg = an.config(acc, description=desc.strip() or None)
@@ -200,7 +200,7 @@ def show_comparison(log: dict) -> None:
 
 def show_tables(db: Path, rows: int = 200) -> None:
     """The cleaned tables and the rows that were set aside, with the step and reason."""
-    con = duckdb.connect(str(db), read_only=True)
+    con = hosted.connect(db, read_only=True)
     try:
         names = [r[0] for r in con.execute("SELECT table_name FROM information_schema.tables "
                                            "WHERE table_schema = 'main' ORDER BY table_name").fetchall()]

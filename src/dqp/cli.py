@@ -101,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
     gui_cmd = sub.add_parser("gui", help="open the step-by-step interface in the browser")
     gui_cmd.add_argument("--port", type=int, default=None, help="port to serve on (default 8501)")
     gui_cmd.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    gui_cmd.add_argument("--hosted", action="store_true",
+                         help="for a public server: uploads up to 50 MB, SQL locked to each session's own "
+                              "folder, no LLM key used, no browser window (see dqp/hosted.py)")
     args = parser.parse_args(argv)
     if args.command == "eval-summary":
         from dqp.config import SummaryConfig
@@ -149,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "gui":
         from dqp.gui import launch
-        return launch(args.port, not args.no_browser)
+        return launch(args.port, not (args.no_browser or args.hosted), args.hosted)
     if args.command == "init":
         from dqp.init import write_config
         try:

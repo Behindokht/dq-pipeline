@@ -24,6 +24,7 @@ from pathlib import Path
 
 import duckdb
 
+from dqp import hosted
 from dqp.config import ExcelSource, GSheetSource
 from dqp.connectors.base import LoadResult
 from dqp.connectors.excel_file import load_excel
@@ -53,7 +54,8 @@ def fetch(url: str, cache_dir: Path) -> tuple[Path, list[str]]:
     req = urllib.request.Request(link, headers={"User-Agent": "dq-pipeline"})
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
-            data = resp.read()
+            # hosted demo: read one byte past the limit, so check_upload can refuse it
+            data = resp.read(hosted.MAX_UPLOAD_MB * 1_000_000 + 1 if hosted.active() else None)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         if target.exists():
             when = datetime.fromtimestamp(target.stat().st_mtime).isoformat(timespec="minutes")
@@ -64,6 +66,7 @@ def fetch(url: str, cache_dir: Path) -> tuple[Path, list[str]]:
             f"{url} did not return a spreadsheet (probably a Google login page): the sheet is not public. "
             f"In Google Sheets choose Share > General access > 'Anyone with the link' (Viewer), "
             f"or File > Share > Publish to web, and use that link")
+    hosted.check_upload("The Google Sheet", data)
     target.write_bytes(data)
     return target, [f"downloaded from Google Sheets ({len(data):,} bytes)"]
 

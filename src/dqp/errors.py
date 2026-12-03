@@ -83,6 +83,15 @@ def _sentence(exc: BaseException) -> str:
         lines = [f"{'.'.join(str(p) for p in e.get('loc', ())) or 'settings'}: {e.get('msg')}"
                  for e in exc.errors()[:5]]
         return "The settings do not fit together: " + "; ".join(lines) + "."
+    if name == "HostedError":
+        return first if first.endswith(".") else first + "."
+    if name == "PermissionException" and "file system operations are disabled" in msg:
+        m = re.search(r'Cannot access (?:file|directory) "([^"]*)"', msg)
+        return (f"On the hosted demo a rule or condition may only use the uploaded data, not other files or "
+                f"the internet{f' ({m.group(1)})' if m else ''}. Install dq-pipeline to do that on your own computer.")
+    if name == "InterruptException":
+        return ("This took longer than the hosted demo allows for one run, so it was stopped. Try a smaller file, "
+                "or install dq-pipeline and run it on your own computer, where there is no time limit.")
     if name in ("InitError", "CsvLoadError", "ExportError", "GSheetError", "ExcelLoadError"):
         return first if first.endswith(".") else first + "."
     if isinstance(exc, FileNotFoundError):

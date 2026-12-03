@@ -470,3 +470,24 @@ def test_an_upload_that_is_not_a_run_state_is_said(monkeypatch):
                         if kw.get("key") == "earlier" else real(label, **kw))
     at.run()
     assert "notes.json is not a run state file" in at.error[0].value
+
+
+def test_the_whole_flow_works_on_the_hosted_demo(monkeypatch):
+    from dqp import hosted
+    monkeypatch.setenv(hosted.ENV, "1")
+    at = start()
+    assert any("This is a public demo" in m.value for m in at.markdown)
+    at = finished_example()
+    assert not at.exception and at.session_state.result["status"] == "success"
+    assert "hosted_note" not in at.session_state.result          # the GUI's summary is the template anyway
+    at.button(key="prepare").click().run()                       # export under the lock too
+    assert not at.exception and at.session_state.download["name"] == "shop_orders_clean.xlsx"
+    hosted._root.set(None)
+
+
+def test_the_sheets_box_takes_only_google_sheets_links():
+    at = start()
+    at.radio(key="how").set_value("Google Sheets link").run()
+    at.text_input(key="url").set_value("/etc/passwd").run()
+    assert "This is not a Google Sheets link" in at.error[0].value
+    assert at.button(key="analyse").disabled

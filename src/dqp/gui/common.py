@@ -11,9 +11,9 @@ import time
 import weakref
 from pathlib import Path
 
-import duckdb
 import streamlit as st
 
+from dqp import hosted
 from dqp.config import DatasetConfig
 from dqp.connectors import load_source
 from dqp.errors import explain
@@ -52,12 +52,23 @@ class _Anchor:
     """Its finalizer removes the session's folder when Streamlit drops the session."""
 
 
+def save_upload(f, folder: str = "input", name: str | None = None) -> Path:
+    """Write an uploaded file into this session's folder (after the hosted size limits)."""
+    data = f.getvalue()
+    hosted.check_upload(f.name, data)
+    target = work_dir() / folder / Path(name or f.name).name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return target
+
+
 def prune_stale_work_dirs(now: float | None = None) -> list[Path]:
     now = time.time() if now is None else now
+    stale_after = hosted.STALE_AFTER if hosted.active() else STALE_AFTER
     gone = []
     for p in Path(tempfile.gettempdir()).glob(WORK_PREFIX + "*"):
         try:
-            if p.is_dir() and now - p.stat().st_mtime > STALE_AFTER:
+            if p.is_dir() and now - p.stat().st_mtime > stale_after:
                 shutil.rmtree(p, ignore_errors=True)
                 gone.append(p)
         except OSError:
@@ -89,7 +100,7 @@ def local_source(an: Analysis) -> dict:
 
 def preview(an: Analysis, rows: int = 12) -> dict:
     cfg = DatasetConfig.model_validate({"dataset": an.dataset, "sources": [local_source(an)]})
-    con = duckdb.connect()
+    con = hosted.connect()
     try:
         loads = load_source(cfg.sources[0], con)
         return {ld.table: con.execute(f'SELECT * FROM "{ld.table}" LIMIT {rows}').df() for ld in loads if ld.table}

@@ -26,7 +26,7 @@ summarises it, with an AI summary layer that only works on validated, computed n
 | 6. Output | HTML report, GitHub Actions (tests on Python 3.10 and 3.12, pipeline run, Pages deploy) | ✅ done |
 | GUI | step-by-step browser interface over the same pipeline (`dqp gui`) | ✅ done |
 
-422 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
+443 tests cover the layers and the GUI (`pytest`), on Linux, Windows and macOS.
 
 ## Example: one million real transactions
 
@@ -162,6 +162,31 @@ underneath; the command line prints the same sentence and the details only with 
 The GUI does no checking of its own. It builds the same config `dqp init` writes and calls the same
 functions as the command line, so the two cannot disagree (a test runs the downloaded settings with
 `dqp run` and compares). Built with Streamlit, an optional extra: the command line works without it.
+
+### On a public server: `dqp gui --hosted`
+
+On your own computer the GUI may read any file you can, and rules are SQL that DuckDB runs with
+your rights. On a server where strangers upload files that would be a hole: a rule like
+`read_text('/etc/passwd')`, a settings file whose source points at another visitor's upload, or
+`summary: base_url` sending the server's API key elsewhere. `dqp gui --hosted` (or `DQP_HOSTED=1`)
+closes these (details in `src/dqp/hosted.py`):
+
+- **Each session's SQL reaches only that session's folder.** DuckDB runs with external access off
+  and that folder as the only one allowed; no network, no extensions, the settings locked so a
+  query cannot unlock them; 1 GB memory, 2 threads, and a run still going after 3 minutes is stopped.
+- **Every path in a settings file must lie in the session's folder** (sources, output folder, an
+  earlier run, a pinned schema). Downloads named in a settings file are refused; a Google Sheets
+  link only ever reaches Google, and the link box takes nothing else.
+- **No LLM is called:** the summary is the built-in template, so the server's key is neither spent
+  on strangers' data nor sent anywhere.
+- **Uploads up to 50 MB,** and a workbook may not unpack to more than 200 MB (a few KB of zipped
+  zeros can unpack to gigabytes).
+- **Nothing is kept:** a session's folder is removed when the tab closes, after an hour at the latest.
+  The page says so and asks visitors not to upload personal or confidential data.
+
+Tests try each of these: reading another session's file or `/etc/passwd` from a rule, copying out,
+attaching another database, `INSTALL httpfs`, a settings file pointing at `/etc/passwd` or at the
+cloud metadata address, a zip bomb, a query that never ends.
 
 ## Quick start: check and clean your own file (command line)
 
@@ -625,6 +650,10 @@ Found by testing on purpose, kept here so nothing is overclaimed:
   the original name stays in the lineage in `cleaning.json`.
 - **The live LLM APIs:** Gemini is called every week by the `ai-summary` workflow (see "Measured with
   a real model"). The Anthropic and OpenAI clients are tested against fake servers only.
+- **Hosted mode** limits what one session can do, not how many sessions run at once: many visitors
+  with big files at the same time can still fill the server's memory. The host's own limits (memory,
+  instances) are the last line. Python reads uploaded workbooks outside DuckDB (openpyxl, pandas);
+  the 200 MB unpacked limit is what bounds that.
 - **Comparing runs** works on the cleaned tables (`stg_` and marts), not on the raw files: a column
   that cleaning drops on purpose does not count as gone. A renamed column shows as one gone and one
   new. The default run compares with the last *successful* run in the same output folder, so a run

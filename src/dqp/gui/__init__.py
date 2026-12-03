@@ -2,29 +2,34 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import subprocess
 import sys
 from pathlib import Path
+
+from dqp.hosted import MAX_UPLOAD_MB
 
 APP = Path(__file__).with_name("app.py")
 THEME = {"theme.base": "light", "theme.primaryColor": "#E30613", "theme.backgroundColor": "#FFFFFF",
          "theme.secondaryBackgroundColor": "#F4F4F4", "theme.textColor": "#111111"}
 
 
-def launch(port: int | None = None, open_browser: bool = True) -> int:
+def launch(port: int | None = None, open_browser: bool = True, hosted: bool = False) -> int:
     try:
         import streamlit  # noqa: F401
     except ImportError:
         print("The GUI needs Streamlit:  pip install 'dq-pipeline[gui]'   (or: pip install streamlit)", file=sys.stderr)
         return 1
     cmd = [sys.executable, "-m", "streamlit", "run", str(APP), "--browser.gatherUsageStats", "false",
-           "--server.headless", "false" if open_browser else "true", "--server.maxUploadSize", "500", "--client.toolbarMode", "viewer"]
+           "--server.headless", "false" if open_browser else "true", "--client.toolbarMode", "viewer",
+           "--server.maxUploadSize", str(MAX_UPLOAD_MB if hosted else 500)]
+    env = {**os.environ, "DQP_HOSTED": "1"} if hosted else None
     if port:
         cmd += ["--server.port", str(port)]
     for k, v in THEME.items():
         cmd += [f"--{k}", v]
-    proc = subprocess.Popen(cmd)
+    proc = subprocess.Popen(cmd, env=env)
     # Ctrl+C reaches both processes; a plain "stop" (SIGTERM, a closed service, a task
     # manager) reaches only this one. Pass it on, so no Streamlit server is left running.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

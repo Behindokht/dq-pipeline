@@ -25,8 +25,7 @@ import json
 import re
 from pathlib import Path
 
-import duckdb
-
+from dqp import hosted
 from dqp.sql import ident
 
 FORMATS = ("csv", "xlsx", "parquet")
@@ -70,7 +69,7 @@ def export_run(run_dir: str | Path, fmt: str = "csv", tables: str = "all", out: 
     db = run_dir / f"{log['dataset']}.duckdb"
     out = Path(out) if out else run_dir / "export"
     out.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(db), read_only=True)
+    con = hosted.connect(db, read_only=True)
     try:
         names = _tables(con, tables, include_rejected)
         if not names:

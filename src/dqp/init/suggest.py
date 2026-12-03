@@ -8,9 +8,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import duckdb
 import yaml
 
+from dqp import hosted
 from dqp.config import CONFIG_VERSION, DatasetConfig, slugify
 from dqp.connectors import load_source
 from dqp.init.detect import ID_NAME, InitError, detect_csv, detect_excel, detect_type
@@ -107,6 +107,8 @@ def analyse(path: str | Path, name: str | None = None, download_dir: str | Path 
         title = name or "google_sheet"
     else:
         p, fetched = Path(path), []
+        if hosted.active():                # a typed path must not reach the server's own files
+            hosted.check_path(p, "the file")
         if not p.is_file():
             raise InitError(f"file not found: {p}")
         title = None
@@ -150,7 +152,7 @@ def profile_source(source: dict, dataset: str, notes: list[str] | None = None,
                    date_order: str | None = None, closed_days: str | list | None = None) -> dict:
     """Load one source block (csv or excel) into memory and profile its tables."""
     cfg = DatasetConfig.model_validate({"dataset": dataset, "sources": [source]})   # fails loudly if init got it wrong
-    con = duckdb.connect()
+    con = hosted.connect()
     try:
         loads = load_source(cfg.sources[0], con)
         settings = ProfileSettings(date_order=date_order, closed_days=closed_days or "auto")

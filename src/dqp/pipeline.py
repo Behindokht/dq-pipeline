@@ -41,7 +41,7 @@ from pathlib import Path
 
 import duckdb
 
-from dqp import __version__
+from dqp import __version__, hosted
 from dqp.cleaning import CleaningError, build_mart, build_staging, table_coverage
 from dqp.compare import STATE_FILE, compare, drift_checks, find_baseline, load_schema, run_state, schema_checks
 from dqp.config import load_config
@@ -75,6 +75,9 @@ def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None 
     provider from the config (used by the tests); compare_to overrides
     comparison: baseline (an earlier run folder or its state.json)."""
     config, config_hash = load_config(config_path)
+    hosted_note = None
+    if hosted.active():                    # a public server: only this session's files, no LLM key
+        config, hosted_note = hosted.check_config(config, compare_to)
     out_dir = Path(config.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     db_path = out_dir / f"{config.dataset}.duckdb"
@@ -98,8 +101,10 @@ def run(config_path: str | Path, llm_client=None, compare_to: str | Path | None 
     }
     if config._version_note:
         log["config_version_note"] = config._version_note
+    if hosted_note:
+        log["hosted_note"] = hosted_note
 
-    con = duckdb.connect(str(db_path))
+    con = hosted.connect(db_path)
     try:
         # 1 input
         with _Timer() as tm:
@@ -278,7 +283,7 @@ def prepare_staging(config) -> tuple[duckdb.DuckDBPyConnection, dict, dict]:
     """Load, type and clean the data in memory, as `run` does, without checks,
     reports or files. For trying a rule before it is added (the GUI rule builder).
     Returns the connection (the caller closes it), staging profiles and targets."""
-    con = duckdb.connect()
+    con = hosted.connect()
     try:
         raw_tables = [r.table for src in config.sources for r in load_source(src, con) if r.table]
         settings = ProfileSettings(**config.profiling.model_dump())
