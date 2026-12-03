@@ -1,0 +1,55 @@
+# Publishes dq-pipeline to PyPI when a GitHub release is published (tag vX.Y.Z).
+# Trusted publishing: PyPI trusts this workflow in this repository, through GitHub's
+# OpenID Connect token, so no PyPI password or API token is stored anywhere.
+# PyPI side, once: a (pending) publisher for project dq-pipeline, owner Behindokht,
+# repository dq-pipeline, workflow release.yml, environment pypi.
+
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag must match the package version
+        run: |
+          version=$(python -c "import re,pathlib; print(re.search(r'__version__ = \"(.+?)\"', pathlib.Path('src/dqp/__init__.py').read_text()).group(1))")
+          if [ "v$version" != "${{ github.event.release.tag_name }}" ]; then
+            echo "release tag ${{ github.event.release.tag_name }} does not match the package version $version"; exit 1
+          fi
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: The wheel installs and runs
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
+          /tmp/v/bin/dqp --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/dq-pipeline
+    permissions:
+      id-token: write          # for trusted publishing; nothing else
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
