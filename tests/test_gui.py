@@ -480,6 +480,7 @@ def test_the_whole_flow_works_on_the_hosted_demo(monkeypatch):
     at = finished_example()
     assert not at.exception and at.session_state.result["status"] == "success"
     assert "hosted_note" not in at.session_state.result          # the GUI's summary is the template anyway
+    assert any("no AI model is used" in c.value for c in at.caption)
     at.button(key="prepare").click().run()                       # export under the lock too
     assert not at.exception and at.session_state.download["name"] == "shop_orders_clean.xlsx"
     hosted._root.set(None)

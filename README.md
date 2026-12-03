@@ -6,6 +6,8 @@
 [![Windows, macOS](https://github.com/Behindokht/dq-pipeline/actions/workflows/os-tests.yml/badge.svg)](https://github.com/Behindokht/dq-pipeline/actions/workflows/os-tests.yml)
 [![ruff](https://img.shields.io/badge/lint-ruff-261230)](https://docs.astral.sh/ruff/)
 
+**Try it in the browser:** https://dq-pipeline.streamlit.app (a public demo in hosted mode: your file
+is checked for your session only, then deleted)  
 **Live reports:** https://behindokht.github.io/dq-pipeline/
 
 Give it any tabular dataset and it profiles, validates, cleans, documents and
@@ -184,7 +186,7 @@ closes these (details in `src/dqp/hosted.py`):
 - **Nothing is kept:** a session's folder is removed when the tab closes, after an hour at the latest.
   The page says so and asks visitors not to upload personal or confidential data.
 
-The public demo runs from `deploy/` on Streamlit Community Cloud: `deploy/streamlit_app.py` switches
+The public demo, https://dq-pipeline.streamlit.app, runs from `deploy/` on Streamlit Community Cloud: `deploy/streamlit_app.py` switches
 hosted mode on before anything else is imported, so the demo cannot start without it;
 `deploy/requirements.txt` installs this repository with the GUI extra, and
 `deploy/.streamlit/config.toml` sets the 50 MB upload limit and the colours.

@@ -43,12 +43,17 @@ def step_results(an: Analysis) -> None:
         nav(next_label="")
         return
     desc = st.text_area("What is this data? (optional, shown in the report)", key="desc", height=68)
-    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"))
-    ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,
-                     help="Uses ANTHROPIC_API_KEY or OPENAI_API_KEY. The model only sees computed, checked "
-                          "numbers, and its text is checked before it is used.")
-    if not has_key:
-        st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
+    if hosted.active():
+        ai = False
+        st.caption("On this demo the summary is written by the built-in template; no AI model is used. "
+                   "The checks are the same.")
+    else:
+        has_key = any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"))
+        ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,
+                      help="Uses ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY. The model only sees "
+                           "computed, checked numbers, and its text is checked before it is used.")
+        if not has_key:
+            st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
 
     earlier = st.file_uploader(
         "Compare with an earlier run (optional)", type=["json"], key="earlier",
