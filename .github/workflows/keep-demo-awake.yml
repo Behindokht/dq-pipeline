@@ -1,0 +1,30 @@
+# Opens the public demo every 8 hours, so visitors don't land on Streamlit's
+# "this app has gone to sleep" page, and fails if the demo does not come up.
+name: keep-demo-awake
+
+on:
+  schedule:
+    - cron: "17 */8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/wake_demo.py
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-not-ready
+          path: demo-not-ready.png
+          if-no-files-found: ignore
