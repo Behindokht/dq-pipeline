@@ -14,30 +14,31 @@ from dqp.sql import text as sql_text
 
 
 def step_cleaning(an: Analysis) -> None:
-    st.markdown("## Cleaning")
-    st.markdown("Suggested from what was found. Untick what you do not want. Nothing is deleted: rows that "
-                "are set aside go to a separate <code>rejected_</code> table that you can download.",
-                unsafe_allow_html=True)
+    st.markdown("## Fixes")
+    st.markdown("Suggested from what we noticed. Untick any you don't want. Nothing is lost: removed rows are "
+                "kept separately and included in the download, with the reason they were removed.")
     sugg, _ = current_suggestions(an)
 
     text = [s for s in sugg if s.section == "text_columns"]
     if text:
-        st.markdown("### Keep as text")
+        st.markdown("### Keep as text, not numbers")
         for s in text:
             checkbox(f"{s.table}: {', '.join(s.config)}", f"use:{skey(s)}", help=s.note)
-        st.caption("IDs and codes that look like numbers. As text, 00412 stays 00412.")
+        st.caption("Codes and IDs that look like numbers. Kept as text, 00412 stays 00412 instead of becoming 412.")
 
     steps = [s for s in sugg if s.section == "cleaning"]
-    st.markdown("### Steps")
+    st.markdown("### Fixes")
     if not steps:
-        st.markdown("No cleaning needed: no notes under the data, duplicates or odd column names found.")
+        st.markdown("Nothing to fix: no notes under the data, no rows that appear twice, no odd column names.")
     for s in steps:
         k = skey(s)
-        checkbox(f"{s.table}: {step_label(s)}", f"use:{k}")
+        where = s.config.get("drop_rows", {}).get("where") if "drop_rows" in s.config else None
+        checkbox(f"{s.table}: {step_label(s)}", f"use:{k}",
+                 help=f"Which rows, as a condition (SQL): {where}" if where else None)
         st.markdown(f"<div class='dqp-why'>{e(s.note)}</div>", unsafe_allow_html=True)
         if s.needs_reason and ss.get(f"use:{k}", True):
             ss.setdefault(f"reason:{k}", "")
-            st.text_input("Why? (required; goes into the cleaning log)", key=f"reason:{k}",
+            st.text_input("Why remove them? (kept with the results)", key=f"reason:{k}",
                           placeholder="e.g. the till adds an export note under the data")
         if s.needs_choice and ss.get(f"use:{k}", True):
             ex = s.note.split("e.g. ", 1)[-1].split(" in ", 1)[0].strip("'")
@@ -46,11 +47,9 @@ def step_cleaning(an: Analysis) -> None:
                      key=f"choice:{k}", horizontal=True,
                      format_func=lambda m, as_number=as_number: f"{as_number[m]:,.10g}".replace(",", " ")
                      + ("  (the , is the decimal mark)" if m == "," else "  (the . is the decimal mark)"))
-        if "drop_rows" in s.config:
-            st.code(f"where {s.config['drop_rows']['where']}", language="sql")
 
     cols = final_columns(an)
-    with st.expander("Set aside other rows"):
+    with st.expander("Remove other rows (advanced)"):
         c1, c2, c3, c4 = st.columns([2, 2, 2, 2])
         table = c1.selectbox("Table", list(cols), key="cs_table")
         col = c2.selectbox("Column", cols[table], key="cs_col")

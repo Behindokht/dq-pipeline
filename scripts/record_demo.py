@@ -81,10 +81,10 @@ def record(url: str) -> None:
         shot(page, 1600)
         click(page, "Analyse")
         shot(page, 2200)                                              # 2 layout: what stands out
-        shot(page, 2200, scroll_to="What stands out")
+        shot(page, 2200, scroll_to="What we noticed")
 
         click(page, "Next")                                           # 3 cleaning: reasons are required
-        boxes = page.get_by_label("Why? (required; goes into the cleaning log)")
+        boxes = page.get_by_label("Why remove them? (kept with the results)")
         shot(page, 2000)
         for i, why in enumerate(["the till adds an export note under the data",
                                  "the till records a double scan twice"]):
@@ -96,10 +96,10 @@ def record(url: str) -> None:
         click(page, "Next")                                           # 4 rules, tried before they are added
         shot(page, 2200)
         click(page, "Next")                                           # 5 run and results
-        click(page, "Run the check")
+        click(page, "Check my file")
         page.get_by_text("Summary", exact=True).wait_for(timeout=120_000)
         settle(page, 1)
-        shot(page, 3000, scroll_to="Passed")
+        shot(page, 3000, scroll_to="Looks good")
         shot(page, 3500, scroll_to="Summary")
         shot(page, 3000, scroll_to="What cleaning changed")
         browser.close()

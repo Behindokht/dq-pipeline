@@ -24,14 +24,14 @@ from dqp import (
 from dqp.compare import STATE_FILE, load_state
 from dqp.config import DatasetConfig
 from dqp.export import ExportError
-from dqp.gui.common import VERDICT, accepted, checkbox, nav, save_upload, show_error, ss, work_dir
+from dqp.gui.common import STATUS, VERDICT, accepted, checkbox, nav, save_upload, show_error, ss, work_dir
 from dqp.gui.helpers import portable
 from dqp.init import Analysis
 from dqp.sql import ident
 
 
 def step_results(an: Analysis) -> None:
-    st.markdown("## Run and results")
+    st.markdown("## Result")
     if ss.get("saved"):
         st.markdown(f"<div class='dqp-note'>settings: {e(ss.saved)} · data: {e(an.label)} · "
                     "same cleaning and rules as before</div>", unsafe_allow_html=True)
@@ -75,7 +75,7 @@ def step_results(an: Analysis) -> None:
     out_dir = work_dir() / "outputs" / an.dataset
     cfg["output_dir"] = str(out_dir)
     cfg["summary"] = {"provider": "auto" if ai else "none"}
-    if st.button("Run the check", type="primary", key="run"):
+    if st.button("Check my file", type="primary", key="run"):
         try:
             DatasetConfig.model_validate(cfg)
         except ValidationError as exc:
@@ -105,7 +105,7 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
                 unsafe_allow_html=True)
     raw, stg = v["stages"]["raw"]["summary"], v["stages"]["staging"]["summary"]
     rows = "".join(
-        f"<tr><td>{k}</td><td class='n'>{raw.get(k, 0)}</td><td class='n'>{stg.get(k, 0)}</td></tr>"
+        f"<tr><td>{STATUS[k]}</td><td class='n'>{raw.get(k, 0)}</td><td class='n'>{stg.get(k, 0)}</td></tr>"
         for k in ("PASS", "WARN", "FAIL", "ERROR", "INFO") if raw.get(k) or stg.get(k))
     tables = "".join(
         f"<tr><td>{e(t.removeprefix('stg_'))}</td><td class='n'>{c['rows_raw']:,}</td>"
@@ -113,15 +113,16 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
         for t, c in log["cleaning"].items())
     st.markdown(
         "<div class='dqp-grid'>"
-        f"<table class='dqp-t'><tr><th>Checks</th><th class='n'>on arrival</th><th class='n'>after cleaning</th></tr>{rows}</table>"
-        f"<table class='dqp-t'><tr><th>Table</th><th class='n'>rows in</th><th class='n'>clean</th>"
-        f"<th class='n'>set aside</th></tr>{tables}</table></div>", unsafe_allow_html=True)
+        f"<table class='dqp-t'><tr><th>Checks</th><th class='n'>before fixes</th><th class='n'>after fixes</th></tr>{rows}</table>"
+        f"<table class='dqp-t'><tr><th>Table</th><th class='n'>rows in your file</th><th class='n'>kept</th>"
+        f"<th class='n'>removed</th></tr>{tables}</table></div>", unsafe_allow_html=True)
 
     flagged = [c for c in log["checks"].values() if c["stage"] == "staging" and c["status"] in ("FAIL", "ERROR", "WARN")]
     if flagged:
         st.markdown("### What needs a look")
         st.markdown("".join(f"<div class='dqp-hl {'attention' if c['status'] != 'WARN' else 'info'}'>"
-                            f"<b>{c['status']}</b> {e(c['table'])} · {e(c['name'])} — {e(str(c['detail']))}</div>"
+                            f"<b>{STATUS[c['status']]}</b> {e(c['table'].removeprefix('stg_'))} · {e(c['name'])} — "
+                            f"{e(str(c['detail']))}</div>"
                             for c in flagged[:20]), unsafe_allow_html=True)
 
     show_comparison(log)
@@ -137,8 +138,8 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
     failed = v["status"] == "failed"
     c1, c2, c3 = st.columns(3)
     fmt = c1.radio("Cleaned data as", ["Excel", "CSV"], horizontal=True, key="fmt")
-    rej = c2.checkbox("Include the rows set aside", key="rej")
-    anyway = c3.checkbox("Validation failed: download anyway", key="anyway") if failed else False
+    rej = c2.checkbox("Include the removed rows (separate sheet)", key="rej")
+    anyway = c3.checkbox("Problems found: download anyway", key="anyway") if failed else False
     want = (log["run_id"], fmt, rej, anyway)
     ready = ss.get("download")
     if ready and ready["key"] == want:
@@ -149,7 +150,7 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
                        + ("They are written as text, so Excel shows them and runs nothing." if fmt == "Excel"
                           else "They are kept as they are; a spreadsheet program may read them as formulas, "
                                "so open the CSV files with care or choose Excel."))
-    elif st.button("Prepare the download", key="prepare", type="primary", width="stretch",
+    elif st.button("Get the cleaned file", key="prepare", type="primary", width="stretch",
                    disabled=failed and not anyway):
         try:
             with st.spinner("Writing the cleaned data…"):
@@ -160,17 +161,18 @@ def show_result(an: Analysis, log: dict, cfg: dict) -> None:
         except ExportError as exc:
             st.warning(str(exc).split(": ", 1)[-1].replace("--allow-failed", "“download anyway”"))
     elif failed and not anyway:
-        st.caption("Validation after cleaning failed, so the cleaned data is not offered. "
+        st.caption("Some checks failed even after the fixes, so the cleaned file is not offered. "
                    "Tick “download anyway” to get it all the same.")
     d1, d2, d3 = st.columns(3)
-    d1.download_button("Report (HTML)", report, file_name=f"{an.dataset}_report.html", mime="text/html",
+    d1.download_button("Full report (opens in a browser)", report, file_name=f"{an.dataset}_report.html", mime="text/html",
                        key="dl_report", width="stretch")
-    d2.download_button("Settings for next time (YAML)", portable(cfg, an), file_name=f"{an.dataset}.yaml",
-                       mime="text/yaml", key="dl_cfg", width="stretch",
-                       help="Run the same checks again, by hand or on a schedule: dqp run <file>")
+    d2.download_button("Settings, to check the next version the same way", portable(cfg, an),
+                       file_name=f"{an.dataset}.yaml", mime="text/yaml", key="dl_cfg", width="stretch",
+                       help="Next month, choose “Check a new version” and give it this file with the new data. "
+                            "On the command line: dqp run <file>")
     state = run_dir / STATE_FILE
     if state.exists():
-        d3.download_button("Run state, to compare next time (JSON)", state.read_bytes(),
+        d3.download_button("Snapshot, to see what changed next time", state.read_bytes(),
                            file_name=f"{an.dataset}_state.json", mime="application/json", key="dl_state",
                            width="stretch",
                            help="Upload it before a later run of new data to see what changed. It holds the "
@@ -215,7 +217,7 @@ def show_tables(db: Path, rows: int = 200) -> None:
                     and con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]]
         st.markdown("### The data")
         tabs = st.tabs([f"clean · {n.removeprefix('stg_')}" for n in clean]
-                       + [f"set aside · {n.removeprefix('rejected_')}" for n in rejected])
+                       + [f"removed · {n.removeprefix('rejected_')}" for n in rejected])
         for tab, n in zip(tabs, clean + rejected, strict=True):
             df = con.execute(f"SELECT {export.frame_columns(con, n)} FROM {ident(n)} LIMIT {rows}").df()
             total = con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchall()[0][0]
@@ -225,7 +227,7 @@ def show_tables(db: Path, rows: int = 200) -> None:
                 st.dataframe(df, hide_index=True, width="stretch")
                 st.caption(f"{total:,} row(s)" + (f", first {rows} shown" if total > rows else "")
                            + (". Kept with the step and reason that set them aside; download them with "
-                              "“Include the rows set aside”." if n.startswith("rejected_") else ""))
+                              "“Include the removed rows (separate sheet)”." if n.startswith("rejected_") else ""))
     finally:
         con.close()
 

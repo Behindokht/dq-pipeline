@@ -18,6 +18,8 @@ from dqp.profiling import ProfileSettings, profile_table
 from dqp.sql import ident, ident_if_needed
 from dqp.sql import text as text_lit
 
+UNIT = {"daily": "day", "weekly": "week", "monthly": "month", "quarterly": "quarter", "annual": "year"}
+
 
 @dataclass
 class Suggestion:
@@ -288,13 +290,14 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
         if renamed:
             c0, n0 = renamed[0]
             out.append(Suggestion("cleaning", short, {"snake_case": True},
-                                  f"column names to lower_snake_case, e.g. {c0!r} -> {n0}; {len(renamed)} column(s)"))
+                                  f"column names in lower case with _ instead of spaces, e.g. {c0!r} becomes {n0} "
+                                  f"({len(renamed)} column(s)); easier to use in other tools"))
             if (short, "snake_case") not in skip:
                 names = {c: tidy[n] for c, n in names.items()}
         ws = [c for c, p in cols.items() if p["whitespace_values"]]
         if ws:
             out.append(Suggestion("cleaning", short, {"trim_whitespace": True},
-                                  f"values with spaces around them, e.g. in {ws[0]!r}"))
+                                  f"values with extra spaces at the start or end, e.g. in {ws[0]!r}"))
         tot = prof.get("totals")
         if tot:
             col = names[tot["column"]]
@@ -316,7 +319,7 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
                                   needs_reason=True))
         if prof["duplicate_rows"]:
             out.append(Suggestion("cleaning", short, {"drop_duplicates": {"reason": ""}},
-                                  f"{prof['duplicate_rows']} exact duplicate row(s)", needs_reason=True))
+                                  f"{prof['duplicate_rows']} row(s) are exact copies of another row", needs_reason=True))
         out += _number_suggestions(short, cols, names)
         for c, p in cols.items():
             code = (p.get("numeric") or {}).get("missing_code")
@@ -358,11 +361,11 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
                     and info.get("date_order_from") != "default":
                 out.append(Suggestion("rules", short,
                                       {"date_coverage": {"column": names[d], "start": str(info["min"]), "no_gaps": True}},
-                                      f"no missing {info['frequency']} periods from {info['min']} on"))
+                                      f"every {UNIT.get(info['frequency'], info['frequency'] + ' period')} from {info['min']} has rows"))
         nonneg = [c for c, p in cols.items() if p.get("numeric") and p["numeric"]["count"]
                   and p["numeric"]["min"] >= 0 and not _id_like(c)][:3]
         for c in nonneg:
-            out.append(Suggestion("rules", short, {"expr": f"{ident_if_needed(names[c])} >= 0"}, f"{names[c]} is never negative"))
+            out.append(Suggestion("rules", short, {"expr": f"{ident_if_needed(names[c])} >= 0"}, f"{names[c]} is never below zero"))
         # never empty today, and nothing unreadable (unreadable values are empty after typing);
         # footer rows do not count when the step that sets them aside is used
         foot = prof.get("footer") if (short, "drop_rows") not in skip else None
@@ -373,7 +376,7 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
                 and (_id_like(c) or _code_values(p)))
                 and not (p.get("numeric") or {}).get("missing_code")][:3]   # empty once the code is replaced
         if full:
-            out.append(Suggestion("rules", short, {"not_null": full}, f"{', '.join(full)}: never empty"))
+            out.append(Suggestion("rules", short, {"not_null": full}, f"{', '.join(full)}: always filled in"))
     return out, final_names
 
 

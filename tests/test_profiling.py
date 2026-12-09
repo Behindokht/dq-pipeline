@@ -181,7 +181,7 @@ def test_slash_dates_day_first_detected(con):
 def test_ambiguous_slash_dates_are_flagged(con):
     p = prof(con, {"d": ["01/02/2024", "01/03/2024", "01/04/2024"]})
     assert p["columns_profile"]["d"]["date"]["ambiguous_day_month"] is True
-    assert any("day-first or month-first" in h["text"] for h in build_highlights("t", p))
+    assert any("could be 3 April or 4 March" in h["text"] for h in build_highlights("t", p))
 
 
 # ---------- highlights ----------
@@ -189,7 +189,7 @@ def test_ambiguous_slash_dates_are_flagged(con):
 def test_highlights_point_to_their_facts(con):
     p = prof(con, {"price": ["1", "2", "3"] * 10 + ["see note"], "x": ["a"] * 31})
     hs = build_highlights("t", p)
-    nonconf = [h for h in hs if "don't look numeric" in h["text"]]
+    nonconf = [h for h in hs if "are not a number" in h["text"]]
     assert len(nonconf) == 1
     assert nonconf[0]["level"] == "attention"
     assert nonconf[0]["facts"] == ["tables.t.columns_profile.price.nonconforming"]

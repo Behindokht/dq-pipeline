@@ -25,10 +25,10 @@ from dqp.sql import ident_if_needed as sql_name
 
 
 def step_rules(an: Analysis) -> None:
-    st.markdown("## Rules")
-    st.markdown("Checks that run on the cleaned data, on top of the built-in ones (types, empty columns, "
-                "duplicates, gaps in dates). Keep only rules that must <b>always</b> hold.",
-                unsafe_allow_html=True)
+    st.markdown("## Extra checks")
+    st.markdown("The basic checks always run (types, empty columns, rows that appear twice, missing dates). These "
+                "extra ones are suggested from what your file looks like today. Keep only those that must "
+                "<b>always</b> be true, also for next month's file.", unsafe_allow_html=True)
     sugg, _ = current_suggestions(an)
     gen = [s for s in sugg if s.section == "generic"]
     rules = [s for s in sugg if s.section == "rules"]
@@ -36,17 +36,16 @@ def step_rules(an: Analysis) -> None:
         st.markdown("### Suggested")
     for s in gen:
         (k, v), = s.config.items()
-        label = (f"Switch off the built-in check “{k.replace('_', ' ')}”" if v == "off" else
-                 f"Make the built-in check “{k.replace('_', ' ')}” a note, not a warning")
+        label = GENERIC_LABEL.get((k, v)) or (f"Switch off the basic check “{k.replace('_', ' ')}”" if v == "off"
+                                              else f"Make the basic check “{k.replace('_', ' ')}” a note, not a warning")
         checkbox(label, f"use:{skey(s)}")
         st.markdown(f"<div class='dqp-why'>{e(s.note)}</div>", unsafe_allow_html=True)
     for s in rules:
-        checkbox(f"{s.table}: {s.note}", f"use:{skey(s)}")
         kind, v = next(iter(s.config.items()))
-        if kind == "expr":
-            st.code(v, language="sql")
+        checkbox(f"{s.table}: {s.note}", f"use:{skey(s)}",
+                 help=f"As a condition (SQL): {v}" if kind == "expr" else None)
 
-    st.markdown("### Add a rule")
+    st.markdown("### Add your own check")
     pv, cols = rule_preview(an), final_columns(an)
     c1, c2, c3 = st.columns(3)
     table = c1.selectbox("Table", list(cols), key="r_table")
@@ -57,7 +56,7 @@ def step_rules(an: Analysis) -> None:
     kinds = KINDS[types[col]] if col in types else KINDS["number"] + ["one of"]
     if ss.get("r_kind") not in kinds:
         ss.r_kind = kinds[0]
-    kind = c3.selectbox("Must be", kinds, key="r_kind")
+    kind = c3.selectbox("Must be", kinds, key="r_kind", format_func=lambda k: KIND_LABEL.get(k, k))
     rule: dict = {}
     if kind == "never empty":
         rule = {"not_null": [col]}
@@ -72,17 +71,17 @@ def step_rules(an: Analysis) -> None:
         vals = [v.strip() for v in st.text_input("Allowed values, separated by commas", key="r_vals").split(",")]
         rule = {"allowed": {"column": col, "values": [v for v in vals if v]}} if any(vals) else {}
     else:
-        expr = st.text_input("Condition every row must meet", key="r_expr", placeholder=f"{sql_name(col)} > 0"
+        expr = st.text_input("Condition every row must meet (SQL)", key="r_expr", placeholder=f"{sql_name(col)} > 0"
                              if types.get(col) == "number" else f"{sql_name(col)} IS NOT NULL")
         rule = {"expr": expr.strip()} if expr.strip() else {}
-    sev = st.radio("If it does not hold", ["fail", "warn"], horizontal=True, key="r_sev",
-                   format_func={"fail": "the check fails", "warn": "only a warning"}.get)
+    sev = st.radio("If a row doesn't meet it", ["fail", "warn"], horizontal=True, key="r_sev",
+                   format_func={"fail": "count it as a problem", "warn": "only a warning"}.get)
     tried = try_rule(pv, table, rule) if rule else None
     if tried and not tried["ok"]:
         st.error(tried["message"][0].upper() + tried["message"][1:] + ".")
     elif tried:
         st.markdown(f"<div class='dqp-note'>{e(tried['message'])}</div>", unsafe_allow_html=True)
-    if st.button("Add rule", key="r_add", disabled=not rule or bool(tried and not tried["ok"])):
+    if st.button("Add this check", key="r_add", disabled=not rule or bool(tried and not tried["ok"])):
         ss.setdefault("custom_rules", []).append({"table": table, "rule": {**rule, "severity": sev},
                                                   "now": tried["message"] if tried else ""})
         st.rerun()
@@ -96,6 +95,15 @@ def step_rules(an: Analysis) -> None:
             ss.custom_rules.pop(i)
             st.rerun()
     nav(next_label="Next")
+
+
+GENERIC_LABEL = {
+    ("no_duplicate_dates", "off"): "Allow several rows on the same date",
+    ("no_missing_periods", "info"): "Don't warn about dates without rows (they're still listed)",
+    ("no_missing_periods", "off"): "Don't check for dates without rows",
+}
+KIND_LABEL = {"never empty": "always filled in", "unique": "different in every row", "between": "between two values",
+              "one of": "one of a list", "a condition (SQL)": "a custom condition (SQL, advanced)"}
 
 
 def rule_preview(an: Analysis) -> RulePreview | None:

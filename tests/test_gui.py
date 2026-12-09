@@ -47,7 +47,7 @@ def test_example_from_start_to_result():
     assert any("86 rows" in m.value for m in at.markdown)                 # the preview step
     at.button(key="next1").click().run()
     labels = [c.label for c in at.checkbox]
-    assert "shop_orders: set aside rows that are not data" in labels
+    assert "shop_orders: remove rows that are not data" in labels
     assert "shop_orders: Customer ID" in labels                            # an ID kept as text
     assert at.button(key="next2").disabled                                 # a reason is still missing
     fill_reasons(at)
@@ -60,7 +60,7 @@ def test_example_from_start_to_result():
     assert log["status"] == "success"
     assert log["cleaning"]["stg_shop_orders"] == {"rows_raw": 86, "rows_staging": 83, "rows_rejected": 3}
     assert log["validation"]["status"] == "passed"                         # Sundays: closed, not gaps
-    assert any(">Passed<" in m.value for m in at.markdown)
+    assert any(">Looks good<" in m.value for m in at.markdown)
     reasons = {e["reason"] for e in log["cleaning_log"] if e["action"] in ("drop_rows", "drop_duplicates")}
     assert reasons == {"the till adds an export note and double scans"}   # the person's words, in the log
 
@@ -82,7 +82,7 @@ def test_rules_follow_the_column_names_that_are_kept():
     at.checkbox(key="use:cleaning:shop_orders:snake_case").uncheck().run()
     fill_reasons(at)
     at.button(key="next2").click().run()
-    assert "shop_orders: Unit Price is never negative" in [c.label for c in at.checkbox]
+    assert "shop_orders: Unit Price is never below zero" in [c.label for c in at.checkbox]
     at.selectbox(key="r_col").set_value("Order No")
     at.selectbox(key="r_kind").set_value("unique").run()
     at.button(key="r_add").click().run()
@@ -179,7 +179,7 @@ def test_saved_settings_run_again_on_new_data():
     assert not at.exception and at.session_state.step == 4
     log = at.session_state.result
     assert log["cleaning"] == first["cleaning"] and log["validation"]["summary"] == first["validation"]["summary"]
-    assert [t.label for t in at.tabs] == ["clean · shop_orders", "set aside · shop_orders"]
+    assert [t.label for t in at.tabs] == ["clean · shop_orders", "removed · shop_orders"]
 
 
 def test_an_uploaded_workbook():
@@ -235,10 +235,11 @@ def test_the_rule_builder_offers_what_fits_and_tries_it():
     fill_reasons(at)
     at.button(key="next2").click().run()
     at.selectbox(key="r_col").set_value("product").run()
-    assert "between" not in at.selectbox(key="r_kind").options          # text: no number range
-    assert "one of" in at.selectbox(key="r_kind").options
+    shown = at.selectbox(key="r_kind").options                         # as the person reads them
+    assert "between two values" not in shown and "one of a list" in shown     # text: no number range
     at.selectbox(key="r_col").set_value("qty").run()
-    assert "between" in at.selectbox(key="r_kind").options and "one of" not in at.selectbox(key="r_kind").options
+    shown = at.selectbox(key="r_kind").options
+    assert "between two values" in shown and "one of a list" not in shown
 
     at.selectbox(key="r_kind").set_value("a condition (SQL)").run()
     at.text_input(key="r_expr").set_value("nosuch > 0").run()
@@ -386,7 +387,7 @@ def test_totals_rows_are_a_step_of_their_own():
         ("sales.xlsx", data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).run()
     at.button(key="analyse").click().run()
     at.button(key="next1").click().run()
-    assert "sales__sales: set aside totals rows" in [c.label for c in at.checkbox]
+    assert "sales__sales: remove totals rows" in [c.label for c in at.checkbox]
     assert at.button(key="next2").disabled                                  # a reason is needed
     at.text_input(key="reason:cleaning:sales__sales:drop_rows:totals").set_value("subtotals and the total").run()
     for k in ("next2", "next3", "run"):
@@ -435,7 +436,7 @@ def test_a_second_run_in_the_session_says_what_changed_and_offers_the_state():
     assert any("Nothing changed in the cleaned tables" in m.value for m in at.markdown)
     assert at.get("download_button")                       # report, settings, run state
     labels = [b.proto.label for b in at.get("download_button")]
-    assert "Run state, to compare next time (JSON)" in labels
+    assert "Snapshot, to see what changed next time" in labels
 
 
 class Upload:
@@ -499,7 +500,7 @@ def test_the_first_step_says_where_the_data_goes(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     at = start()
     panel = next(m.value for m in at.markdown if "class='dqp-privacy'" in m.value)
-    assert "Your data stays on this computer" in panel and "no tracking" in panel
+    assert "Your file stays on this computer" in panel and "no tracking" in panel
     assert "What could leave: Nothing" in panel and "dqp gui --offline" in panel
     assert not any("googleapis" in m.value for m in at.markdown)      # the page asks no other site
 

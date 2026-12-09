@@ -65,3 +65,5 @@ header[data-testid="stHeader"] { background: transparent; }
 .dqp-privacy { border-left: 3px solid var(--ink, #111); padding: .55rem .85rem; margin: .4rem 0 1rem;
   background: #f6f6f6; font-size: .9rem; line-height: 1.5; }
 .dqp-privacy code { font-size: .82rem; }
+
+.dqp-small { font-size: .82rem; color: #555; }

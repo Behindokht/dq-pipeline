@@ -22,11 +22,14 @@ from dqp.init import Analysis, Suggestion, suggest
 
 HERE = Path(__file__).parent
 EXAMPLE = HERE / "examples" / "shop_orders.csv"
-STEPS = ["Data", "Layout", "Cleaning", "Rules", "Results"]
+STEPS = ["Your file", "How it's read", "Fixes", "Extra checks", "Result"]
 DELIMITERS = {",": "comma  ,", ";": "semicolon  ;", "\t": "tab", "|": "pipe  |"}
-VERDICT = {"passed": ("Passed", "Every check passed after cleaning."),
-           "passed_with_warnings": ("Passed with warnings", "No check failed; some need a look."),
-           "failed": ("Failed", "At least one check failed after cleaning. The data is not ready to use.")}
+VERDICT = {"passed": ("Looks good", "Every check is fine after the fixes."),
+           "passed_with_warnings": ("Mostly good", "Nothing is wrong enough to stop you, but some things are worth "
+                                                   "a look (below)."),
+           "failed": ("Problems found", "Some checks failed even after the fixes: the data is not ready to use "
+                                        "yet (see below).")}
+STATUS = {"PASS": "OK", "WARN": "To look at", "FAIL": "Problem", "INFO": "Note", "ERROR": "Could not check"}
 
 ss = st.session_state
 
@@ -184,11 +187,11 @@ def final_columns(an: Analysis) -> dict[str, list[str]]:
 
 def step_label(s: Suggestion) -> str:
     kind, v = next(iter(s.config.items()))
-    return {"rename": lambda: f"name the date column {next(iter(v))!r} 'date'",
-            "snake_case": lambda: "tidy the column names",
-            "trim_whitespace": lambda: "remove spaces around values",
-            "drop_rows": lambda: "set aside totals rows" if "totals row" in (s.note or "") else "set aside rows that are not data",
-            "drop_duplicates": lambda: "set aside exact duplicate rows",
+    return {"rename": lambda: f"call the date column {next(iter(v))!r} 'date'",
+            "snake_case": lambda: "simplify the column names",
+            "trim_whitespace": lambda: "remove extra spaces around values",
+            "drop_rows": lambda: "remove totals rows" if "totals row" in (s.note or "") else "remove rows that are not data",
+            "drop_duplicates": lambda: "remove rows that appear twice",
             "parse_numbers": lambda: f"read {', '.join(v['columns'])} as numbers",
             "replace": lambda: f"make {', '.join(map(str, v['values']))} in {v['column']} empty (a code for missing)",
             }.get(kind, lambda: kind)()
@@ -229,11 +232,11 @@ def privacy_panel() -> None:
         return
     leaves = " ".join(e(s) for s in privacy.what_can_leave())
     st.markdown(
-        "<div class='dqp-privacy'><b>Your data stays on this computer.</b> There is no dq-pipeline server, no "
-        "account and no tracking: the file is read here, and only this computer can open this page. "
-        f"<br>What could leave: {leaves} "
-        "<br>For a guarantee, start it with <code>dqp gui --offline</code>: then it cannot connect to the "
-        "internet at all.</div>", unsafe_allow_html=True)
+        "<div class='dqp-privacy'><b>Your file stays on this computer.</b> No account, no tracking, no server of "
+        "ours: the file is read here, and only this computer can open this page."
+        f"<br><span class='dqp-small'>What could leave: {leaves} For a guarantee, start it with "
+        "<code>dqp gui --offline</code>: then it cannot connect to the internet at all.</span></div>",
+        unsafe_allow_html=True)
 
 
 def nav(next_ok: bool = True, next_label: str = "Next", why: str = "", back: bool = True) -> None:

@@ -15,11 +15,16 @@ from dqp.profiling.profiler import days_text
 
 
 def step_layout(an: Analysis) -> None:
-    st.markdown("## How the data is laid out")
-    st.markdown("Detected from the file. Check the preview: the column names should be in the header.")
-    st.markdown("".join(f"<div class='dqp-note'>{e(n)}</div>" for n in an.notes), unsafe_allow_html=True)
-
+    st.markdown("## How your file is read")
+    st.markdown("Check that each table below looks right: the column names at the top, one record per row. "
+                "If not, change how the file is read (below).")
     src = an.source
+    st.markdown(f"<div class='dqp-note'>{e(reading(src))}</div>"
+                + "".join(f"<div class='dqp-note'>{e(n)}</div>" for n in an.notes if not technical(n)),
+                unsafe_allow_html=True)
+    with st.expander("Technical details"):
+        st.markdown("".join(f"<div class='dqp-small'>{e(n)}</div>" for n in an.notes), unsafe_allow_html=True)
+
     with st.expander("Change how the file is read"):
         if src["type"] == "csv":
             c1, c2, c3 = st.columns(3)
@@ -86,7 +91,7 @@ def step_layout(an: Analysis) -> None:
         st.dataframe(ss.preview.get(t), hide_index=True, width="stretch")
         hl = build_highlights(t, prof)
         if hl:
-            st.markdown("**What stands out**")
+            st.markdown("**What we noticed**")
             st.markdown("".join(f"<div class='dqp-hl {h['level']}'>{e(h['text'])}</div>" for h in hl[:12]),
                         unsafe_allow_html=True)
     nav(bool(an.date_order or not an.ambiguous_dates),
@@ -120,8 +125,8 @@ def ask_closed_days(an: Analysis) -> None:
     days = days_text(an.detected_closed_days or ss.get("closed_seen", []))
     ss.closed_seen = an.detected_closed_days or ss.get("closed_seen", [])
     st.markdown("### Days without rows")
-    should = st.checkbox(f"There are no rows on any {days}. Tick this if {days} should have rows: then a missing "
-                         f"{days} counts as a gap, not as a closed day.", value=an.closed_days == "none",
+    should = st.checkbox(f"There are no rows on any {days}. Tick this if there should be: then a {days} without "
+                         f"rows counts as missing data, not as a day you're closed.", value=an.closed_days == "none",
                          key="closed_none")
     want = "none" if should else None
     if want != an.closed_days:
@@ -131,3 +136,30 @@ def ask_closed_days(an: Analysis) -> None:
                                          closed_days=an.closed_days)
             an.suggestions, an.final_names = suggest(an.profiles)
         st.rerun()
+
+
+SEPARATOR = {",": "commas", ";": "semicolons", "\t": "tabs", "|": "| signs"}
+
+
+def reading(src: dict) -> str:
+    """How the file is read, in one plain sentence."""
+    if src["type"] == "csv":
+        sep = SEPARATOR.get(src["delimiter"], repr(src["delimiter"]))
+        if not src["header"]:
+            return f"Columns separated by {sep}; the file has no row of column names, so they are numbered."
+        line = int(src.get("skip_rows", 0)) + 1
+        return f"Columns separated by {sep}; column names in line {line}."
+    if src["type"] == "gsheet":
+        return "Every tab of the Google Sheet becomes a table."
+    parts = []
+    for sh in src.get("sheets", []):
+        hr = sh["header_rows"]
+        rows = f"row {hr + 1}" if isinstance(hr, int) else f"rows {hr[0] + 1}-{hr[-1] + 1}"
+        parts.append(f"sheet “{sh['sheet']}” (column names in {rows})")
+    return "Reading " + ", ".join(parts) + "." if parts else "No sheet is read."
+
+
+def technical(note: str) -> bool:
+    """Notes for people who know the file format; shown under Technical details only."""
+    return (": read as " in note or note.startswith(("delimiter ", "raw_")) or " rows x " in note
+            or "header assumed" in note)

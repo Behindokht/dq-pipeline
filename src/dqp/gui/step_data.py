@@ -16,21 +16,22 @@ from dqp.init import Analysis, analyse
 
 
 def step_data() -> None:
-    st.markdown("## Your data")
+    st.markdown("## Check a file")
+    st.markdown("Give it a spreadsheet or CSV. It looks for the usual problems (missing values, rows that appear "
+                "twice, numbers or dates that aren't), suggests fixes, and gives you back a clean file and a "
+                "report of everything it did.")
     if hosted.active():
-        st.markdown(f"A CSV or Excel file (up to {hosted.MAX_UPLOAD_MB} MB), or a Google Sheet. This is a public "
-                    "demo: your file is processed on this server for your session only and deleted when you close "
-                    "the tab (within an hour at the latest). Please don't upload personal or confidential data; "
-                    "for that, install dq-pipeline and run it on your own computer.")
-    elif privacy.active():
-        st.markdown("A CSV or Excel file.")
-    else:
-        st.markdown("A CSV or Excel file, or a Google Sheet.")
+        st.markdown(f"<div class='dqp-privacy'>This is a public demo: your file (up to {hosted.MAX_UPLOAD_MB} MB) "
+                    "is checked on this server for your session only and deleted when you close the tab, within an "
+                    "hour at the latest. Please don't upload personal or confidential data; for that, install "
+                    "dq-pipeline and use it on your own computer.</div>", unsafe_allow_html=True)
     privacy_panel()
     ways = ["Upload a file", "Google Sheets link", "Try the example", "Saved settings"]
+    labels = {"Try the example": "Try it on an example", "Saved settings": "Check a new version (saved settings)"}
     if privacy.active():                   # a sheet is downloaded from Google
         ways.remove("Google Sheets link")
-    how = st.radio("Where is the data?", ways, horizontal=True, key="how", label_visibility="collapsed")
+    how = st.radio("Where is the data?", ways, horizontal=True, key="how", label_visibility="collapsed",
+                   format_func=lambda w: labels.get(w, w))
     src = None
     if how == "Saved settings":
         return saved_settings()
@@ -53,15 +54,15 @@ def step_data() -> None:
             src = None
     else:
         st.markdown(f"`{EXAMPLE.name}`: four weeks of orders from a small shop, exported from the till. "
-                    "It has the usual problems: a note under the data, double scans, codes that look like "
-                    "numbers and stray spaces.")
+                    "It has the usual problems: a note under the data, items scanned twice, customer numbers "
+                    "with leading zeros, and stray spaces.")
         target = work_dir() / "input" / EXAMPLE.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(EXAMPLE, target)
         src = target
-    name = st.text_input("Dataset name (optional)", key="name", placeholder="e.g. shop_orders",
-                         help="Used for file and table names: lower case letters, digits and _.")
-    if st.button("Analyse", type="primary", disabled=src is None, key="analyse"):
+    name = st.text_input("Name for the results (optional)", key="name", placeholder="e.g. shop_orders",
+                         help="Used in the names of the files you download. Leave it empty to use the file's name.")
+    if st.button("Look at the file", type="primary", disabled=src is None, key="analyse"):
         with st.spinner("Reading the data and looking for problems…"):
             try:
                 an = analyse(src, slugify(name) if name.strip() else None, download_dir=work_dir() / "downloads")
@@ -77,9 +78,10 @@ def step_data() -> None:
 
 def saved_settings() -> None:
     """Run the same checks again on new data, with a settings file downloaded earlier."""
-    st.markdown("The settings file you downloaded after an earlier run, and this month's data file. "
-                "The same cleaning and rules are applied; nothing is suggested or changed.")
-    f = st.file_uploader("Settings (YAML)", type=["yaml", "yml"], key="saved_yaml")
+    st.markdown("Check a new version of a file (next month's export, say) exactly as before: give it the settings "
+                "you downloaded after the earlier check, and the new file. The same fixes and checks are used.")
+    f = st.file_uploader("Settings file (.yaml, downloaded after the earlier check)", type=["yaml", "yml"],
+                         key="saved_yaml")
     if f is None:
         return
     try:
@@ -96,7 +98,7 @@ def saved_settings() -> None:
     data = {}
     if files:
         names = ", ".join(Path(s["path"]).name for s in files)
-        ups = st.file_uploader(f"Data file(s): {names}", type=["csv", "txt", "tsv", "xlsx", "xlsm", "xls"],
+        ups = st.file_uploader(f"The new version of: {names}", type=["csv", "txt", "tsv", "xlsx", "xlsm", "xls"],
                                accept_multiple_files=True, key="saved_data")
         for u in ups or []:
             try:
@@ -108,7 +110,7 @@ def saved_settings() -> None:
         if len(files) == 1 and len(data) == 1:          # one source: the file name may differ (new month)
             data = {Path(files[0]["path"]).name: next(iter(data.values()))}
     missing = [Path(s["path"]).name for s in files if Path(s["path"]).name not in data]
-    if st.button("Run with these settings", type="primary", disabled=bool(missing), key="saved_run"):
+    if st.button("Check with these settings", type="primary", disabled=bool(missing), key="saved_run"):
         for s in cfg["sources"]:
             if s in files:
                 s["path"] = str(data[Path(s["path"]).name])
@@ -119,7 +121,7 @@ def saved_settings() -> None:
         cfg["output_dir"] = str(work_dir() / "outputs" / cfg["dataset"])
         path = work_dir() / f"{cfg['dataset']}.yaml"
         path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
-        with st.spinner("Profiling, cleaning and checking…"):
+        with st.spinner("Reading, fixing and checking…"):
             try:
                 log = pipeline.run(path)
             except Exception as exc:
