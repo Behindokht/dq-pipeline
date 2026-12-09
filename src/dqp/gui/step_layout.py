@@ -16,6 +16,9 @@ from dqp.profiling.profiler import days_text
 
 def step_layout(an: Analysis) -> None:
     st.markdown("## How your file is read")
+    if ss.get("quick_question"):
+        st.info(f"Before the quick check, one question the file cannot answer: {ss.quick_question} (below). "
+                "Then go on with Next.")
     st.markdown("Check that each table below looks right: the column names at the top, one record per row. "
                 "If not, change how the file is read (below).")
     src = an.source

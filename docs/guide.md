@@ -104,27 +104,37 @@ pip install "dq-pipeline[gui]"
 dqp gui
 ```
 
-A page opens in the browser and walks through five steps. It runs on your own computer: the file is
-not uploaded anywhere (a Google Sheet is downloaded from Google, nothing more).
+A page opens in the browser. It runs on your own computer: the file is not uploaded anywhere (a
+Google Sheet is downloaded from Google, nothing more). Choose a file, then:
 
-1. **Data**: upload a CSV or Excel file, paste a Google Sheets link, or try the example (four weeks
-   of orders from a small shop, with a note under the data, double scans, IDs that look like numbers
-   and stray spaces). Or **saved settings**: the YAML from an earlier run plus this month's file, and
-   the same cleaning and rules run again straight to the results.
-2. **Layout**: what was detected (delimiter, header rows, sheets), a preview of every table and what
-   stands out. If the header was guessed wrong, change it and read again.
-3. **Cleaning**: the suggested steps as tick boxes. A step that sets rows aside needs a reason in
-   your own words before you can go on; it goes into the cleaning log. Nothing is deleted: set-aside
-   rows go to a `rejected_` table.
-4. **Rules**: suggested rules to keep or untick, and a builder (column + never empty / unique /
-   between / one of / SQL condition, as a failure or only a warning). The builder offers only the rule
-   kinds that fit the column's type after cleaning, tries each rule on the cleaned data before it is
-   added ("41 of 83 rows break this rule now"), and keeps out a rule that cannot run, saying why.
-5. **Results**: the verdict, checks before and after cleaning, what needs a look, the summary, the
-   cleaned tables and the rows set aside (with the step and reason that set each one aside), and
-   the full report. Download the cleaned data (Excel or CSV; written only when you ask, then kept
-   while the choices stay the same), the report, and the settings as a
-   YAML file: `dqp run` on that file gives the same result, so the checks can run on a schedule.
+- **Quick check**: one click to the result. Every suggested fix is applied, each fix that removes
+  rows with a suggested reason ("the rows under the data are notes, not data"); the log marks such a
+  reason as "suggested by dq-pipeline, accepted", so it is clear who wrote it. The result page lists
+  the fixes it applied, and **Change the fixes** opens them to see and change. If the file cannot
+  answer a question itself (are dates day/month or month/day? is the comma a decimal mark?), it asks
+  that first.
+- **Step by step**: the same suggestions, in five steps, to see and choose each one:
+
+1. **Your file**: upload a CSV or Excel file, paste a Google Sheets link, or try the example (four
+   weeks of orders from a small shop, with a note under the data, double scans, IDs that look like
+   numbers and stray spaces). Or **check a new version**: the settings from an earlier check plus
+   this month's file, and the same fixes and checks run again straight to the result.
+2. **How it's read**: how the file was read, in a sentence (the technical details fold away), a
+   preview of every table and what we noticed. If the header was guessed wrong, change it and read
+   again.
+3. **Fixes**: the suggested fixes as tick boxes. A fix that removes rows comes with a suggested
+   reason to keep or change; it cannot be left empty, and it goes into the log. Nothing is deleted:
+   removed rows are kept in a table of their own and can be downloaded.
+4. **Extra checks**: suggested checks to keep or untick, and a builder (column + always filled in /
+   different in every row / between two values / one of a list / a custom SQL condition, as a
+   problem or only a warning). It offers only what fits the column's type after the fixes, tries each
+   check on the fixed data before it is added ("41 of 83 rows break this rule now"), and keeps out a
+   check that cannot run, saying why.
+5. **Result**: Looks good / Mostly good / Problems found, the checks before and after the fixes,
+   what needs a look, the summary, the cleaned tables and the removed rows (with the fix and reason
+   for each), and the full report. Download the cleaned file (Excel or CSV), the report, and the
+   settings to check the next version the same way (`dqp run` on that file gives the same result, so
+   the checks can also run on a schedule).
 
 | Cleaning: suggestions and reasons | Results |
 |---|---|

@@ -24,7 +24,18 @@ from dqp import (
 from dqp.compare import STATE_FILE, load_state
 from dqp.config import DatasetConfig
 from dqp.export import ExportError
-from dqp.gui.common import STATUS, VERDICT, accepted, checkbox, nav, save_upload, show_error, ss, work_dir
+from dqp.gui.common import (
+    STATUS,
+    VERDICT,
+    accepted,
+    checkbox,
+    nav,
+    save_upload,
+    show_error,
+    ss,
+    step_label,
+    work_dir,
+)
 from dqp.gui.helpers import portable
 from dqp.init import Analysis
 from dqp.sql import ident
@@ -40,59 +51,82 @@ def step_results(an: Analysis) -> None:
         return
     acc, missing = accepted(an)
     if missing:
-        st.error("Go back to Cleaning: a reason is missing for " + "; ".join(missing))
+        st.error("Go back to Fixes: a reason is missing for " + "; ".join(missing))
         nav(next_label="")
         return
-    desc = st.text_area("What is this data? (optional, shown in the report)", key="desc", height=68)
-    if hosted.active() or privacy.active():
-        ai = False
-        st.caption(("Offline mode" if privacy.active() else "On this demo") + ": the summary is written by the "
-                   "built-in template; no AI model is used. The checks are the same.")
-    else:
-        has_key = any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"))
-        ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,
-                      help="Uses ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY. The model only sees "
-                           "computed, checked numbers, and its text is checked before it is used.")
-        if not has_key:
-            st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
+    if ss.get("quick") and "result" in ss:
+        applied = [s for s in acc if s.section == "cleaning"]
+        st.markdown("<div class='dqp-note'><b>Quick check:</b> the suggested fixes were applied"
+                    + (": " + "; ".join(e(f"{step_label(s)}") for s in applied) if applied else "")
+                    + ". Want to see or change them? Use <b>Change the fixes</b>.</div>", unsafe_allow_html=True)
+        if st.button("Change the fixes", key="change_fixes"):
+            ss.quick, ss.step = False, 2
+            st.rerun()
+    # with a result, the result comes first; the options to run again are folded away
+    box = st.expander("Check again with other options") if "result" in ss else st.container()
+    with box:
+        desc = st.text_area("What is this data? (optional, shown in the report)", key="desc", height=68)
+        if hosted.active() or privacy.active():
+            ai = False
+            st.caption(("Offline mode" if privacy.active() else "On this demo") + ": the summary is written by the "
+                       "built-in template; no AI model is used. The checks are the same.")
+        else:
+            has_key = ai_by_default()
+            ai = checkbox("Write the summary with an AI model", "ai", default=has_key, disabled=not has_key,
+                          help="Uses ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY. The model only sees "
+                               "computed, checked numbers, and its text is checked before it is used.")
+            if not has_key:
+                st.caption("No API key set, so the built-in summary template is used. The checks are the same.")
 
-    earlier = st.file_uploader(
-        "Compare with an earlier run (optional)", type=["json"], key="earlier",
-        help="The run state (state.json) you downloaded after an earlier run of this data. The results then list "
-             "what changed: tables or columns that came or went, types, row counts, empty values, dates, checks. "
-             "Runs in this session are compared with the one before without it.")
-    compare_to = None
-    if earlier is not None:
-        try:
-            compare_to = save_upload(earlier, ".", "earlier_state.json")
-            load_state(compare_to)
-        except (ValueError, hosted.HostedError) as exc:
-            where = str(work_dir() / "earlier_state.json")
-            st.error(str(exc).replace(where, earlier.name).rstrip(".") + ".")
-            compare_to = None
-
-    cfg = an.config(acc, description=desc.strip() or None)
-    out_dir = work_dir() / "outputs" / an.dataset
-    cfg["output_dir"] = str(out_dir)
-    cfg["summary"] = {"provider": "auto" if ai else "none"}
-    if st.button("Check my file", type="primary", key="run"):
-        try:
-            DatasetConfig.model_validate(cfg)
-        except ValidationError as exc:
-            st.error("The settings do not fit together:\n\n" + "\n".join(f"- {e['msg']}" for e in exc.errors()))
-            return
-        path = work_dir() / f"{an.dataset}.yaml"
-        path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
-        with st.spinner("Profiling, cleaning and checking…"):
+        earlier = st.file_uploader(
+            "Compare with an earlier check (its snapshot file, optional)", type=["json"], key="earlier",
+            help="The snapshot you downloaded after checking an earlier version of this data. The result then lists "
+                 "what changed: tables or columns that came or went, types, row counts, empty values, dates, checks. "
+                 "Runs in this session are compared with the one before without it.")
+        compare_to = None
+        if earlier is not None:
             try:
-                log = pipeline.run(path, compare_to=compare_to) if compare_to else pipeline.run(path)
-                ss.result, ss.result_cfg = log, cfg
-            except Exception as exc:
-                ss.pop("result", None)
-                show_error(exc, "The run stopped.")
+                compare_to = save_upload(earlier, ".", "earlier_state.json")
+                load_state(compare_to)
+            except (ValueError, hosted.HostedError) as exc:
+                where = str(work_dir() / "earlier_state.json")
+                st.error(str(exc).replace(where, earlier.name).rstrip(".") + ".")
+                compare_to = None
+
+        cfg = an.config(acc, description=desc.strip() or None)
+        cfg["summary"] = {"provider": "auto" if ai else "none"}
+        if st.button("Check my file" if "result" not in ss else "Check again", type="primary", key="run"):
+            run_config(an, cfg, compare_to)
     if "result" in ss:
         show_result(an, ss.result, ss.result_cfg)
     nav(next_label="")
+
+
+def ai_by_default() -> bool:
+    """An AI summary when a key is set, except on the demo and offline."""
+    return not (hosted.active() or privacy.active()) and any(
+        os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"))
+
+
+def run_config(an: Analysis, cfg: dict, compare_to=None) -> bool:
+    """Write the settings, run the checks, keep the result in the session."""
+    cfg = {**cfg, "output_dir": str(work_dir() / "outputs" / an.dataset)}
+    try:
+        DatasetConfig.model_validate(cfg)
+    except ValidationError as exc:
+        st.error("The settings do not fit together:\n\n" + "\n".join(f"- {e['msg']}" for e in exc.errors()))
+        return False
+    path = work_dir() / f"{an.dataset}.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    with st.spinner("Reading, fixing and checking…"):
+        try:
+            log = pipeline.run(path, compare_to=compare_to) if compare_to else pipeline.run(path)
+            ss.result, ss.result_cfg = log, cfg
+            return True
+        except Exception as exc:
+            ss.pop("result", None)
+            show_error(exc, "The run stopped.")
+            return False
 
 
 def show_result(an: Analysis, log: dict, cfg: dict) -> None:

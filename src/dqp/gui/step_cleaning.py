@@ -37,9 +37,8 @@ def step_cleaning(an: Analysis) -> None:
                  help=f"Which rows, as a condition (SQL): {where}" if where else None)
         st.markdown(f"<div class='dqp-why'>{e(s.note)}</div>", unsafe_allow_html=True)
         if s.needs_reason and ss.get(f"use:{k}", True):
-            ss.setdefault(f"reason:{k}", "")
-            st.text_input("Why remove them? (kept with the results)", key=f"reason:{k}",
-                          placeholder="e.g. the till adds an export note under the data")
+            ss.setdefault(f"reason:{k}", s.default_reason)     # a start; change it if your reason is another
+            st.text_input("Why? (kept with the results; change it if your reason is different)", key=f"reason:{k}")
         if s.needs_choice and ss.get(f"use:{k}", True):
             ex = s.note.split("e.g. ", 1)[-1].split(" in ", 1)[0].strip("'")
             as_number = {m: parse_number(ex, m) for m in (",", ".")}

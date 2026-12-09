@@ -84,7 +84,7 @@ def record(url: str) -> None:
         shot(page, 2200, scroll_to="What we noticed")
 
         click(page, "Next")                                           # 3 cleaning: reasons are required
-        boxes = page.get_by_label("Why remove them? (kept with the results)")
+        boxes = page.get_by_label("Why? (kept with the results; change it if your reason is different)")
         shot(page, 2000)
         for i, why in enumerate(["the till adds an export note under the data",
                                  "the till records a double scan twice"]):

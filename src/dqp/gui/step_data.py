@@ -62,7 +62,13 @@ def step_data() -> None:
         src = target
     name = st.text_input("Name for the results (optional)", key="name", placeholder="e.g. shop_orders",
                          help="Used in the names of the files you download. Leave it empty to use the file's name.")
-    if st.button("Look at the file", type="primary", disabled=src is None, key="analyse"):
+    c1, c2, _ = st.columns([1, 1, 2])
+    quick = c1.button("Quick check", type="primary", disabled=src is None, key="quick", width="stretch",
+                      help="Applies the suggested fixes and checks the file in one go. You can see and change "
+                           "every fix afterwards.")
+    steps = c2.button("Step by step", disabled=src is None, key="analyse", width="stretch",
+                      help="See every suggested fix and check, and choose them yourself.")
+    if quick or steps:
         with st.spinner("Reading the data and looking for problems…"):
             try:
                 an = analyse(src, slugify(name) if name.strip() else None, download_dir=work_dir() / "downloads")
@@ -73,7 +79,29 @@ def step_data() -> None:
         reset()
         ss.update(keep)
         ss.an, ss.step = an, 1
+        if quick:
+            quick_check(an)
         st.rerun()
+
+
+def quick_check(an: Analysis) -> None:
+    """Every suggestion as proposed, reasons as suggested, then the result. A question
+    only the person can answer (how dates or decimals are written) is asked first."""
+    from dqp.gui.common import accepted
+    from dqp.gui.step_results import ai_by_default, run_config
+    questions = []
+    if an.ambiguous_dates and not an.date_order:
+        questions.append("how the dates are written")
+    if any(s.needs_choice for s in an.suggestions):
+        questions.append("which mark is the decimal mark")
+    if questions:
+        ss.quick_question = " and ".join(questions)
+        return                                     # step 1 asks; the person goes on step by step
+    acc, _ = accepted(an)
+    cfg = an.config(acc)
+    cfg["summary"] = {"provider": "auto" if ai_by_default() else "none"}
+    if run_config(an, cfg):
+        ss.quick, ss.step = True, 4
 
 
 def saved_settings() -> None:

@@ -18,6 +18,7 @@ from dqp.profiling import ProfileSettings, profile_table
 from dqp.sql import ident, ident_if_needed
 from dqp.sql import text as text_lit
 
+SUGGESTED_REASON = " (reason suggested by dq-pipeline, accepted)"
 UNIT = {"daily": "day", "weekly": "week", "monthly": "month", "quarterly": "quarter", "annual": "year"}
 
 
@@ -33,6 +34,22 @@ class Suggestion:
     needs_reason: bool = False   # a person has to write the reason (cleaning steps that remove rows)
     needs_choice: str = ""       # a question the data cannot answer, e.g. which mark is the decimal mark
     subject: str = ""            # the column as in the file, when one table gets a step of one kind per column
+
+    @property
+    def default_reason(self) -> str:
+        """A reason to start from, for steps that need one. The person can keep it or
+        write their own; a kept one is marked in the log (SUGGESTED_REASON)."""
+        if not self.needs_reason:
+            return ""
+        kind, v = next(iter(self.config.items()))
+        if kind == "drop_rows":
+            return ("totals of other rows: counted again they would double the numbers" if "totals row" in self.note
+                    else "the rows under the data are notes, not data")
+        if kind == "drop_duplicates":
+            return "exact copies of another row: each record is counted once"
+        if kind == "replace":
+            return f"{', '.join(map(str, v['values']))} stands for 'no value' in this column, not a real number"
+        return "suggested from what the file shows"
 
     @property
     def id(self) -> str:

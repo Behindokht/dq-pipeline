@@ -49,7 +49,9 @@ def test_example_from_start_to_result():
     labels = [c.label for c in at.checkbox]
     assert "shop_orders: remove rows that are not data" in labels
     assert "shop_orders: Customer ID" in labels                            # an ID kept as text
-    assert at.button(key="next2").disabled                                 # a reason is still missing
+    assert not at.button(key="next2").disabled                             # reasons are suggested ...
+    at.text_input(key="reason:cleaning:shop_orders:drop_rows").set_value("").run()
+    assert at.button(key="next2").disabled                                 # ... but one can't be left empty
     fill_reasons(at)
     assert not at.button(key="next2").disabled
     at.button(key="next2").click().run()
@@ -388,8 +390,9 @@ def test_totals_rows_are_a_step_of_their_own():
     at.button(key="analyse").click().run()
     at.button(key="next1").click().run()
     assert "sales__sales: remove totals rows" in [c.label for c in at.checkbox]
-    assert at.button(key="next2").disabled                                  # a reason is needed
-    at.text_input(key="reason:cleaning:sales__sales:drop_rows:totals").set_value("subtotals and the total").run()
+    totals = at.text_input(key="reason:cleaning:sales__sales:drop_rows:totals")
+    assert totals.value == "totals of other rows: counted again they would double the numbers"
+    totals.set_value("subtotals and the total").run()
     for k in ("next2", "next3", "run"):
         at.button(key=k).click().run()
     log = at.session_state.result
@@ -525,3 +528,49 @@ def test_the_whole_flow_works_offline(monkeypatch):
     finally:
         privacy.unblock_network()
         hosted._root.set(None)
+
+
+def test_quick_check_goes_from_file_to_result_in_one_click():
+    at = start()
+    at.radio(key="how").set_value("Try the example").run()
+    at.button(key="quick").click().run()
+    assert not at.exception and at.session_state.step == 4 and at.session_state.quick
+    log = at.session_state.result
+    assert log["status"] == "success" and log["validation"]["status"] == "passed"
+    reasons = [e["reason"] for e in log["cleaning_log"] if e["action"] in ("drop_rows", "drop_duplicates")]
+    assert reasons == ["the rows under the data are notes, not data (reason suggested by dq-pipeline, accepted)",
+                       "exact copies of another row: each record is counted once "
+                       "(reason suggested by dq-pipeline, accepted)"]
+    note = next(m.value for m in at.markdown if "Quick check:" in m.value)
+    assert "remove rows that are not data" in note and "remove rows that appear twice" in note
+    at.button(key="change_fixes").click().run()                 # every fix can still be seen and changed
+    assert at.session_state.step == 2 and not at.session_state.quick
+    boxes = {b.key: b.value for b in at.text_input if (b.key or "").startswith("reason:")}
+    assert "the rows under the data are notes, not data" in boxes.values()
+
+
+def test_a_reason_written_by_the_person_is_not_marked_as_suggested():
+    at = analyse_example(start())
+    at.button(key="next1").click().run()
+    boxes = [b for b in at.text_input if (b.key or "").startswith("reason:")]
+    assert all(b.value for b in boxes)                          # filled in, so Next is possible at once
+    boxes[0].set_value("the till writes an export note under the data").run()
+    for k in ("next2", "next3", "run"):
+        at.button(key=k).click().run()
+    reasons = [e["reason"] for e in at.session_state.result["cleaning_log"]
+               if e["action"] in ("drop_rows", "drop_duplicates")]
+    assert reasons[0] == "the till writes an export note under the data"
+    assert reasons[1].endswith("(reason suggested by dq-pipeline, accepted)")
+
+
+def test_quick_check_asks_first_what_the_file_cannot_say(tmp_path, monkeypatch):
+    import dqp.gui.step_data as step_data
+    f = tmp_path / "visits.csv"
+    f.write_text("date,visitors\n" + "".join(f"0{m}/0{d}/2026,{10 + d}\n" for m in range(1, 4) for d in range(1, 10)),
+                 encoding="utf-8")
+    monkeypatch.setattr(step_data, "EXAMPLE", f)
+    at = start()
+    at.radio(key="how").set_value("Try the example").run()
+    at.button(key="quick").click().run()
+    assert not at.exception and at.session_state.step == 1
+    assert "how the dates are written" in at.info[0].value

@@ -19,6 +19,7 @@ from dqp.config import DatasetConfig
 from dqp.connectors import load_source
 from dqp.errors import explain
 from dqp.init import Analysis, Suggestion, suggest
+from dqp.init.suggest import SUGGESTED_REASON
 
 HERE = Path(__file__).parent
 EXAMPLE = HERE / "examples" / "shop_orders.csv"
@@ -164,9 +165,12 @@ def accepted(an: Analysis) -> tuple[list[Suggestion], list[str]]:
             continue
         s = copy.deepcopy(s)
         if s.needs_reason:
-            reason = ss.get(f"reason:{skey(s)}", "").strip()
+            # the suggested reason unless the person wrote another; the log says which
+            reason = ss.get(f"reason:{skey(s)}", s.default_reason).strip()
             if len(reason) < 3:
                 missing.append(f"a reason for {s.table}: {step_label(s)}")
+            elif reason == s.default_reason:
+                reason += SUGGESTED_REASON
             next(iter(s.config.values()))["reason"] = reason
         if s.needs_choice:
             mark = ss.get(f"choice:{skey(s)}")
