@@ -99,12 +99,16 @@ cleaning: 10 change(s), 2 row(s) moved to rejected_ tables
 
 ## Use it in the browser
 
+No Python on the computer: [one line installs it](install.md) and puts *Data Quality Check* on the
+Desktop. With Python:
+
 ```bash
 pip install "dq-pipeline[gui]"
 dqp gui
 ```
 
-A page opens in the browser. It runs on your own computer: the file is not uploaded anywhere (a
+A page opens in the browser (no sign-up, nothing asked in the terminal; close the terminal window
+to stop). It runs on your own computer: the file is not uploaded anywhere (a
 Google Sheet is downloaded from Google, nothing more). Choose a file, then:
 
 - **Quick check**: one click to the result. Every suggested fix is applied, each fix that removes

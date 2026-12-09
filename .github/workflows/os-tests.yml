@@ -36,3 +36,50 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest -q
+
+  # The one-line installers in install/, run the way a first-time user runs them, on machines that
+  # have never seen dq-pipeline: uv is fetched, the app installed, the Desktop shortcut made, and the
+  # shortcut must start a server that answers. The package is this commit's build, not PyPI's.
+  install:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    name: one-line install (${{ matrix.os }})
+    timeout-minutes: 20
+    env:
+      DQP_NO_START: "1"
+      BROWSER: "true"   # the check below opens no browser window on the runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip wheel --no-deps -w dist .
+      - name: install as on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          export DQP_INSTALL_SPEC="dq-pipeline[gui] @ file://$PWD/$(ls dist/*.whl)"
+          sh install/mac.sh
+          test -x "$HOME/Desktop/Data Quality Check.command"
+          "$HOME/Desktop/Data Quality Check.command" > gui.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://localhost:8501 >/dev/null && break; sleep 2; done
+          curl -sf http://localhost:8501 >/dev/null || { cat gui.log; exit 1; }
+          grep -q "Keep this window open" gui.log && ! grep -qi "email" gui.log
+      - name: install as on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $whl = (Resolve-Path dist\*.whl).Path -replace '\\', '/'
+          $env:DQP_INSTALL_SPEC = "dq-pipeline[gui] @ file:///$whl"
+          Get-Content install\windows.ps1 -Raw | Invoke-Expression
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Data Quality Check.lnk"
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          if (-not (Test-Path $shortcut.TargetPath)) { throw "the shortcut points nowhere" }
+          Start-Process $shortcut.TargetPath -ArgumentList $shortcut.Arguments -RedirectStandardOutput gui.log
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { Invoke-WebRequest http://localhost:8501 -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 2 }
+          }
+          if (-not $ok) { Get-Content gui.log; throw "the app did not start" }

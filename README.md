@@ -10,8 +10,12 @@
 Give it a spreadsheet or CSV and it **profiles, validates, cleans and documents** it, and writes a
 plain-language summary in which an AI model may not type a single number.
 
-**Try it in the browser:** https://dq-pipeline.streamlit.app (public demo: your file is checked for
-your session only, then deleted) · **Live reports:** https://behindokht.github.io/dq-pipeline/
+**Try it in one minute, nothing to install:** open https://dq-pipeline.streamlit.app, choose
+*Try it on an example*, press *Quick check*. (Public demo: a file you upload is checked for your
+session only, then deleted.) · **Live reports:** https://behindokht.github.io/dq-pipeline/
+
+**On your own computer**, no Python needed: one line in PowerShell (Windows) or Terminal (Mac)
+installs it and puts *Data Quality Check* on your Desktop. [Step by step](https://github.com/Behindokht/dq-pipeline/blob/main/docs/install.md).
 
 ![The example from upload to result: layout, cleaning with reasons, rules, verdict and summary](https://raw.githubusercontent.com/Behindokht/dq-pipeline/main/docs/demo.gif)
 
@@ -31,6 +35,9 @@ your session only, then deleted) · **Live reports:** https://behindokht.github.
 6. **Reports** as one HTML file, compares each run with the previous one, and runs in CI.
 
 ## Quick start
+
+No Python on your computer? [Install with one line](https://github.com/Behindokht/dq-pipeline/blob/main/docs/install.md).
+With Python:
 
 ```bash
 pip install "dq-pipeline[gui]"      # from PyPI; leave out [gui] for the command line only
@@ -81,7 +88,7 @@ went back into the code.
 - [The full guide](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md): every layer, the report, comparing runs, automation, the AI
   summary and how it is checked, adding a dataset, known limits.
 - [Case study](https://github.com/Behindokht/dq-pipeline/blob/main/docs/case-study.md): the problem, the decisions and what they cost.
-- 482 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
+- 486 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
 
 Working on the code: `pip install -e ".[dev]"`, `pre-commit install`, `pytest`.
 Re-record the GIF with `python scripts/record_demo.py`.
