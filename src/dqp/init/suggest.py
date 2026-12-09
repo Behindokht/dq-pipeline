@@ -334,9 +334,14 @@ def suggest(profiles: dict, skip: set[tuple[str, str]] | None = None) -> tuple[l
                                   {"drop_rows": {"where": f"{ident_if_needed(names[footer_col])} IS NULL", "reason": ""}},
                                   f"rows under the data that are not data, e.g. row {ex['row']}: {str(ex['value'])[:40]!r}",
                                   needs_reason=True))
-        if prof["duplicate_rows"]:
+        dups = prof["duplicate_rows"]
+        if ws and (short, "trim_whitespace") not in skip:          # copies once the spaces are gone count too
+            dups = max(dups, prof.get("duplicate_rows_trimmed", 0))
+        if dups:
             out.append(Suggestion("cleaning", short, {"drop_duplicates": {"reason": ""}},
-                                  f"{prof['duplicate_rows']} row(s) are exact copies of another row", needs_reason=True))
+                                  f"{dups} row(s) are exact copies of another row"
+                                  + (" once extra spaces are removed" if dups > prof["duplicate_rows"] else ""),
+                                  needs_reason=True))
         out += _number_suggestions(short, cols, names)
         for c, p in cols.items():
             code = (p.get("numeric") or {}).get("missing_code")

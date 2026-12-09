@@ -130,11 +130,13 @@ Google Sheet is downloaded from Google, nothing more). Choose a file, then:
    problem or only a warning). It offers only what fits the column's type after the fixes, tries each
    check on the fixed data before it is added ("41 of 83 rows break this rule now"), and keeps out a
    check that cannot run, saying why.
-5. **Result**: Looks good / Mostly good / Problems found, the checks before and after the fixes,
-   what needs a look, the summary, the cleaned tables and the removed rows (with the fix and reason
-   for each), and the full report. Download the cleaned file (Excel or CSV), the report, and the
-   settings to check the next version the same way (`dqp run` on that file gives the same result, so
-   the checks can also run on a schedule).
+5. **Result**: starts with the answer: Looks good / Mostly good / Problems found, how many rows
+   were kept and removed, then **What we found** (each problem in plain words, with examples from
+   the file and what you can do about it) and **What we fixed**. Below that, download the cleaned
+   file (Excel or CSV), the report, and the settings to check the next version the same way
+   (`dqp run` on that file gives the same result, so the checks can also run on a schedule).
+   Every check before and after the fixes, the summary, the cleaned tables, the removed rows (with
+   the fix and reason for each) and the full report sit under **Details**.
 
 | Cleaning: suggestions and reasons | Results |
 |---|---|

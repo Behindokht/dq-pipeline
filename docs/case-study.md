@@ -100,6 +100,6 @@ locally as well as hosted; it now accepts only Google Sheets links.
 
 ## In numbers
 
-476 tests on Linux, Windows and macOS, test coverage above 90%, three real datasets run on every
+482 tests on Linux, Windows and macOS, test coverage above 90%, three real datasets run on every
 push, a weekly test against a real language model, and a public demo:
 https://dq-pipeline.streamlit.app

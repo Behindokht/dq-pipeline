@@ -457,6 +457,17 @@ def profile_table(con: duckdb.DuckDBPyConnection, table: str, s: ProfileSettings
     dup = con.execute(f"""SELECT COALESCE(SUM(__dqp_n - 1), 0), COUNT(*) FROM
         (SELECT {col_list}, COUNT(*) __dqp_n FROM {ident(table)} GROUP BY ALL HAVING COUNT(*) > 1)""").fetchall()[0]
 
+    # rows that become copies once extra spaces are removed ('North ' and 'North'): a trim
+    # step would make them duplicates, so a duplicates step is worth proposing too
+    dup_trimmed = int(dup[0])
+    if any(p["whitespace_values"] for p in cols.values()):
+        types = dict(con.execute(f"SELECT column_name, column_type FROM (DESCRIBE {ident(table)})").fetchall())
+        trimmed = ", ".join(f"trim({ident(c)}) AS {ident(c)}" if types.get(c) == "VARCHAR" else ident(c)
+                            for c in columns)
+        dup_trimmed = int(con.execute(f"""SELECT COALESCE(SUM(__dqp_n - 1), 0) FROM
+            (SELECT {col_list}, COUNT(*) __dqp_n FROM (SELECT {trimmed} FROM {ident(table)}) GROUP BY ALL
+             HAVING COUNT(*) > 1)""").fetchall()[0][0])
+
     date_cols = [c for c, p in cols.items() if p["inferred_type"] == "date"]
     main_date = max(date_cols, key=lambda c: (cols[c]["non_null"], -columns.index(c)), default=None)
 
@@ -466,6 +477,7 @@ def profile_table(con: duckdb.DuckDBPyConnection, table: str, s: ProfileSettings
         "columns": len(columns),
         "duplicate_rows": int(dup[0]),
         "duplicate_row_groups": int(dup[1]),
+        "duplicate_rows_trimmed": dup_trimmed,
         "empty_columns": [c for c, p in cols.items() if p["inferred_type"] == "empty"],
         "constant_columns": [c for c, p in cols.items() if p["distinct_values"] == 1],
         "candidate_keys": [c for c, p in cols.items() if n_rows and p["nulls"] == 0 and p["distinct_values"] == n_rows],

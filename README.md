@@ -81,7 +81,7 @@ went back into the code.
 - [The full guide](https://github.com/Behindokht/dq-pipeline/blob/main/docs/guide.md): every layer, the report, comparing runs, automation, the AI
   summary and how it is checked, adding a dataset, known limits.
 - [Case study](https://github.com/Behindokht/dq-pipeline/blob/main/docs/case-study.md): the problem, the decisions and what they cost.
-- 476 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
+- 482 tests (`pytest`) on Linux, Windows and macOS; ruff; coverage above 90%.
 
 Working on the code: `pip install -e ".[dev]"`, `pre-commit install`, `pytest`.
 Re-record the GIF with `python scripts/record_demo.py`.

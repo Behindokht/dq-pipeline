@@ -16,7 +16,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 URL = "https://dq-pipeline.streamlit.app/"
-READY = "Your data"          # the first step's heading
+READY = "Check a file"        # the first step's heading
 WAKE = "Yes, get this app back up!"
 
 

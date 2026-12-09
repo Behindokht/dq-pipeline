@@ -439,7 +439,7 @@ def test_a_second_run_in_the_session_says_what_changed_and_offers_the_state():
     assert any("Nothing changed in the cleaned tables" in m.value for m in at.markdown)
     assert at.get("download_button")                       # report, settings, run state
     labels = [b.proto.label for b in at.get("download_button")]
-    assert "Snapshot, to see what changed next time" in labels
+    assert "Snapshot for next time" in labels
 
 
 class Upload:
@@ -541,8 +541,9 @@ def test_quick_check_goes_from_file_to_result_in_one_click():
     assert reasons == ["the rows under the data are notes, not data (reason suggested by dq-pipeline, accepted)",
                        "exact copies of another row: each record is counted once "
                        "(reason suggested by dq-pipeline, accepted)"]
-    note = next(m.value for m in at.markdown if "Quick check:" in m.value)
-    assert "remove rows that are not data" in note and "remove rows that appear twice" in note
+    fixes = " ".join(m.value for m in at.markdown if "dqp-fixed" in m.value)
+    assert "Removed 1 row that was not data" in fixes and "Removed 2 rows that appeared twice" in fixes
+    assert any("applied every suggested fix" in c.value for c in at.caption)
     at.button(key="change_fixes").click().run()                 # every fix can still be seen and changed
     assert at.session_state.step == 2 and not at.session_state.quick
     boxes = {b.key: b.value for b in at.text_input if (b.key or "").startswith("reason:")}
@@ -574,3 +575,18 @@ def test_quick_check_asks_first_what_the_file_cannot_say(tmp_path, monkeypatch):
     at.button(key="quick").click().run()
     assert not at.exception and at.session_state.step == 1
     assert "how the dates are written" in at.info[0].value
+
+
+def test_the_result_says_what_was_found_and_fixed_first():
+    at = start()
+    at.radio(key="how").set_value("Try the example").run()
+    at.button(key="quick").click().run()
+    md = [m.value for m in at.markdown]
+    verdict = next(i for i, m in enumerate(md) if "dqp-verdict" in m and "Looks good" in m)
+    found = next(i for i, m in enumerate(md) if m == "### What we found")
+    assert verdict < found < next(i for i, m in enumerate(md) if m == "### Download")
+    assert any("86 rows in your file · 83 kept · 3 removed" in m for m in md)
+    assert any("Nothing needs your attention" in m for m in md)
+    assert any("✓ Removed 2 rows that appeared twice" in m for m in md)
+    labels = [x.label for x in at.expander]
+    assert any(x.startswith("Details: every check") for x in labels) and labels[-1] == "Check again with other options"

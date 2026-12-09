@@ -73,35 +73,22 @@ def record(url: str) -> None:
         browser = p.chromium.launch(executable_path=chrome) if chrome else p.chromium.launch()
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1)
         page.goto(url)
-        page.get_by_text("Your data").wait_for(timeout=60_000)
+        page.get_by_text("Check a file", exact=True).wait_for(timeout=60_000)
         settle(page, 1)
-        shot(page, 1800)                                              # 1 the start: public demo, 50 MB
+        shot(page, 1800)                                              # 1 the start: what stays private
 
-        click(page, "Try the example")
+        click(page, "Try it on an example")
         shot(page, 1600)
-        click(page, "Analyse")
-        shot(page, 2200)                                              # 2 layout: what stands out
-        shot(page, 2200, scroll_to="What we noticed")
-
-        click(page, "Next")                                           # 3 cleaning: reasons are required
-        boxes = page.get_by_label("Why? (kept with the results; change it if your reason is different)")
-        shot(page, 2000)
-        for i, why in enumerate(["the till adds an export note under the data",
-                                 "the till records a double scan twice"]):
-            boxes.nth(i).fill(why)
-            boxes.nth(i).press("Enter")
-            settle(page)
-        shot(page, 2200, scroll_to="Steps")
-
-        click(page, "Next")                                           # 4 rules, tried before they are added
-        shot(page, 2200)
-        click(page, "Next")                                           # 5 run and results
-        click(page, "Check my file")
-        page.get_by_text("Summary", exact=True).wait_for(timeout=120_000)
+        page.get_by_role("button", name="Quick check").click()        # 2 one click to the result
+        page.get_by_text("What we found", exact=True).wait_for(timeout=120_000)
         settle(page, 1)
-        shot(page, 3000, scroll_to="Looks good")
-        shot(page, 3500, scroll_to="Summary")
-        shot(page, 3000, scroll_to="What cleaning changed")
+        shot(page, 3200)                                              # verdict and what to do
+        shot(page, 3000, scroll_to="What we fixed")
+        shot(page, 2600, scroll_to="Download")
+
+        page.get_by_role("button", name="Change the fixes").click()   # 3 every fix can be changed
+        settle(page, 1)
+        shot(page, 3000, scroll_to="Fixes")
         browser.close()
 
 

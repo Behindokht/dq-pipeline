@@ -67,3 +67,9 @@ header[data-testid="stHeader"] { background: transparent; }
 .dqp-privacy code { font-size: .82rem; }
 
 .dqp-small { font-size: .82rem; color: #555; }
+.dqp-find { border-left: 3px solid #c9a227; padding: .55rem .85rem; margin: .45rem 0; background: #faf8f0; }
+.dqp-find.problem { border-left-color: #E30613; background: #fdf3f3; }
+.dqp-find.ok { border-left-color: #2e7d32; background: #f3f8f3; }
+.dqp-find .ex { font: .82rem/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #333; margin-top: .2rem; }
+.dqp-find .todo { font-size: .88rem; margin-top: .35rem; }
+.dqp-fixed { font-size: .92rem; padding: .1rem 0; }
