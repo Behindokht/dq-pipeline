@@ -16,7 +16,7 @@ def test_free_port_skips_a_port_in_use():
 
 def test_announce_opens_the_browser_once_the_server_answers(monkeypatch, capsys):
     opened = []
-    monkeypatch.setattr(gui.webbrowser, "open", opened.append)
+    monkeypatch.setattr(gui.webbrowser, "open_new_tab", opened.append)
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
@@ -32,7 +32,7 @@ def test_announce_opens_the_browser_once_the_server_answers(monkeypatch, capsys)
 
 
 def test_announce_gives_up_when_the_server_stops(monkeypatch):
-    monkeypatch.setattr(gui.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError(url)))
+    monkeypatch.setattr(gui.webbrowser, "open_new_tab", lambda url: (_ for _ in ()).throw(AssertionError(url)))
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     proc.wait()
     assert not gui.announce(proc, gui.free_port(), open_browser=True, wait=2)

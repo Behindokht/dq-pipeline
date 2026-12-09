@@ -85,6 +85,6 @@ def announce(proc: subprocess.Popen, port: int, open_browser: bool, wait: float 
               "  Keep this window open while you use it. To stop: close this window (or press Ctrl+C).\n",
               flush=True)
         if open_browser:
-            webbrowser.open(url)
+            webbrowser.open_new_tab(url)
         return True
     return False

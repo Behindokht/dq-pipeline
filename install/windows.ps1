@@ -28,7 +28,10 @@ if ($LASTEXITCODE -ne 0) { throw "dq-pipeline could not be installed" }
 $Bin = (& $Uv tool dir --bin).Trim()
 $Dqp = Join-Path $Bin "dqp.exe"
 & $Dqp --version
-& $Uv tool update-shell *> $null
+# uv reports on stderr even when all is well, which Windows PowerShell would treat as an error here
+$ErrorActionPreference = "Continue"
+& $Uv tool update-shell 2>&1 | Out-Null
+$ErrorActionPreference = "Stop"
 
 $Desktop = [Environment]::GetFolderPath("Desktop")
 if ($Desktop -and (Test-Path $Desktop)) {
